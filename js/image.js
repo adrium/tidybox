@@ -1,21 +1,6 @@
-// Image helpers: thumbnails, so the gallery never loads full-size photos.
+// Image helpers.
 
-export async function makeThumbnail(blob, maxSize = 360, quality = 0.8) {
-  // createImageBitmap applies EXIF orientation by default in current browsers.
-  const bmp = await createImageBitmap(blob);
-  const scale = Math.min(1, maxSize / Math.max(bmp.width, bmp.height));
-  const w = Math.round(bmp.width * scale);
-  const h = Math.round(bmp.height * scale);
-  const canvas = document.createElement('canvas');
-  canvas.width = w;
-  canvas.height = h;
-  canvas.getContext('2d').drawImage(bmp, 0, 0, w, h);
-  bmp.close?.();
-  return new Promise((resolve, reject) =>
-    canvas.toBlob(b => (b ? resolve(b) : reject(new Error('Thumbnail failed'))), 'image/jpeg', quality));
-}
-
-// Object URLs must be released; keep track per view and revoke on leave.
+// Object URLs must be released; keep track per screen and revoke on leave.
 export class UrlPool {
   #urls = [];
   url(blob) {
@@ -26,5 +11,47 @@ export class UrlPool {
   clear() {
     this.#urls.forEach(u => URL.revokeObjectURL(u));
     this.#urls = [];
+  }
+}
+
+/**
+ * Small images in lists and grids, loaded only when scrolled into view.
+ * There are no stored thumbnails: the item's image (max 800 px) is shown
+ * cropped by CSS (object-fit: cover).
+ *
+ *   const images = new LazyImages(id => store.getImage(id), urlPool);
+ *   const el = images.element(item, 'mini-thumb');   // <img> or placeholder
+ */
+export class LazyImages {
+  #load; #urls; #observer;
+  constructor(load, urls) {
+    this.#load = load;
+    this.#urls = urls;
+    this.#observer = new IntersectionObserver(entries => {
+      for (const e of entries) {
+        if (!e.isIntersecting) continue;
+        this.#observer.unobserve(e.target);
+        this.#fill(e.target);
+      }
+    }, { rootMargin: '300px' });
+  }
+
+  element(item, className) {
+    if (!item.hasImage) {
+      return Object.assign(document.createElement('span'), { className: `${className} placeholder`, textContent: '📦' });
+    }
+    const img = Object.assign(document.createElement('img'), { className, alt: '', decoding: 'async' });
+    img.dataset.id = item.id;
+    this.#observer.observe(img);
+    return img;
+  }
+
+  async #fill(img) {
+    try {
+      const blob = await this.#load(img.dataset.id);
+      if (blob && img.isConnected) img.src = this.#urls.url(blob);
+    } catch (err) {
+      console.error('Image load failed', err);
+    }
   }
 }

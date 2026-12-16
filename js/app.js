@@ -8,12 +8,19 @@
 //   #/item/<id>    one item: name, tags, image, container, contents, delete
 
 import { createStore, ContainmentError } from './store/index.js';
-import { makeThumbnail, UrlPool } from './image.js';
+import { UrlPool, LazyImages } from './image.js';
 import { RectEditor } from './rect-editor.js';
 import { createLabelInput } from './label-input.js';
 import { pickContainer } from './container-picker.js';
 
 const JPEG_QUALITY = 0.8;
+const MAX_IMAGE_SIZE = 800;     // longest side of stored images, px (cropped from the full-resolution photo)
+const STEP_TIMEOUT = 20000;     // ms before a save step is reported as stuck
+
+// iOS can't offer the photo library from a camera input, so it gets an extra
+// "choose" button. iPadOS reports itself as a Mac, hence the touch check.
+const IS_IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+  (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
 
 const $ = sel => document.querySelector(sel);
 const el = (tag, props = {}, ...children) => {
@@ -24,6 +31,7 @@ const el = (tag, props = {}, ...children) => {
 
 const store = await createStore();
 const urls = new UrlPool();
+const images = new LazyImages(id => store.getImage(id), urls);
 // Photo waiting on the crop screen: { file, mode: 'new' } or { file, mode: 'replace', itemId }
 let pending = null;
 // Home filter: null = all, CONTAINERS = items holding something, otherwise a tag.
@@ -50,11 +58,27 @@ async function knownLabels() {
   return knownCache;
 }
 
-/** Small thumbnail or placeholder element for an item. */
-function thumbEl(item, className) {
-  return item.thumb
-    ? el('img', { className, src: urls.url(item.thumb), alt: '', loading: 'lazy' })
-    : el('span', { className: `${className} placeholder`, textContent: '📦' });
+/** Small image (lazy, cropped by CSS) or placeholder for an item. */
+const thumbEl = (item, className) => images.element(item, className);
+
+/** Reject with "Stuck at: …" if a step doesn't finish in time. */
+function step(promise, what) {
+  let timer;
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`Stuck at: ${what}`)), STEP_TIMEOUT);
+  });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
+
+// While saving, the whole UI is locked: an overlay catches taps, and `inert`
+// keeps the keyboard out of the screens underneath.
+let saving = false;
+function setBusy(text) {
+  saving = !!text;
+  $('#busy').hidden = !text;
+  $('#busy-text').textContent = text || '';
+  for (const v of document.querySelectorAll('.view, #tagbar')) v.inert = !!text;
+  if (text) document.activeElement?.blur?.();
 }
 
 // ---------- routing ----------
@@ -76,7 +100,7 @@ async function route() {
     if (!pending) return go('#/', { replace: true }); // e.g. after a reload
     return showCrop();
   }
-  if (editor.blob) editor.clear(); // left the crop screen (e.g. Android back)
+  if (editor.blob && !saving) editor.clear(); // left the crop screen (e.g. Android back)
   pending = null;
   if ((path === 'item' || path === 'photo') && arg) {
     const item = await store.getItem(decodeURIComponent(arg));
@@ -119,8 +143,8 @@ async function showHome() {
 function tile(item) {
   const name = displayName(item);
   const li = el('li', { title: name, onclick: () => go(itemHash(item.id)) });
-  if (item.thumb) {
-    li.append(el('img', { src: urls.url(item.thumb), alt: name, loading: 'lazy' }));
+  if (item.hasImage) {
+    li.append(thumbEl(item, 'tile-img'));
     if (item.labels.length) li.append(el('div', { className: 'tags', textContent: item.labels.join(' · ') }));
   } else {
     li.classList.add('no-image');
@@ -142,30 +166,35 @@ $('#search').oninput = () => showHome();
 function chipToggle(text, value, count) {
   const b = el('button', { className: 'chip', type: 'button', textContent: text });
   if (count) b.append(el('span', { className: 'n', textContent: count }));
-  if (value === CONTAINERS) b.classList.add('special');
+  if (value === CONTAINERS || value === null) b.classList.add('special');
   b.setAttribute('aria-pressed', String(filter === value));
   b.onclick = () => { filter = value; showHome(); };
   return b;
 }
 
 // ---------- capture ----------
-// One hidden file input serves "new photo" (home) and "replace image" (item).
-// On phones it opens the camera; on desktop a file picker.
+// Hidden file inputs serve "new photo" (home) and "replace image" (item).
+// #in-camera opens the camera on phones (a file picker on desktop);
+// #in-pick (iOS only) offers the photo library.
 
 let captureFor = null; // null = new items, otherwise the item id whose image is replaced
 
-function capture(itemId = null) {
+function capture(itemId = null, source = 'camera') {
   captureFor = itemId;
-  $('#in-camera').click();
+  $(source === 'pick' ? '#in-pick' : '#in-camera').click();
 }
-$('#in-camera').onchange = e => {
-  const file = e.target.files?.[0];
-  e.target.value = ''; // allow choosing the same file again
-  if (!file) return;
-  pending = captureFor ? { file, mode: 'replace', itemId: captureFor } : { file, mode: 'new' };
-  go('#/new');
-};
+for (const input of ['#in-camera', '#in-pick']) {
+  $(input).onchange = e => {
+    const file = e.target.files?.[0];
+    e.target.value = ''; // allow choosing the same file again
+    if (!file) return;
+    pending = captureFor ? { file, mode: 'replace', itemId: captureFor } : { file, mode: 'new' };
+    go('#/new');
+  };
+}
 $('#btn-camera').onclick = () => capture();
+$('#btn-pick').onclick = () => capture(null, 'pick');
+$('#btn-pick').hidden = !IS_IOS;
 
 // ---------- crop screen ----------
 
@@ -238,7 +267,7 @@ $('#tagbar-container').onclick = async () => {
   const rect = editor.selected;
   if (!rect) return;
   tagInput.commit();
-  const result = await pickContainer({ store, currentId: rect.containerId ?? null, displayName });
+  const result = await pickContainer({ store, currentId: rect.containerId ?? null, displayName, imageEl: thumbEl });
   if (result === undefined) return;
   rect.containerId = result?.id ?? null;
   lastContainerId = rect.containerId;
@@ -290,55 +319,53 @@ $('#crop-back').onclick = () => {
   history.back();
 };
 
+const cropOptions = { quality: JPEG_QUALITY, maxSize: MAX_IMAGE_SIZE };
+
 $('#crop-save').onclick = async () => {
-  const btn = $('#crop-save');
+  const startHash = location.hash;
+  let message;
   if (isReplace()) {
-    btn.disabled = true;
+    setBusy('Saving image…');
     try {
       const { width, height } = editor.size;
       const r = editor.rects[0] ?? { x: 0, y: 0, w: width, h: height };
-      const blob = await editor.crop(r, JPEG_QUALITY);
-      await store.setImage(pending.itemId, {
-        blob, thumb: await makeThumbnail(blob), width: Math.round(r.w), height: Math.round(r.h),
-      });
-      editor.clear();
-      pending = null;
-      toast('Image saved');
-      history.back();
+      const image = await step(editor.crop(r, cropOptions), 'creating the image');
+      await step(store.setImage(pending.itemId, image), 'storing in the database');
+      message = 'Image saved';
     } catch (err) {
       console.error(err);
-      toast(`Could not save: ${err.message}`);
-      btn.disabled = false;
+      setBusy(null);
+      return toast(`Could not save. ${err.message}`);
     }
-    return;
-  }
+  } else {
+    tagInput.commit(); // keep a tag typed but not confirmed
+    const rects = editor.rects;
+    const untagged = rects.filter(r => !r.labels.length).length;
+    if (untagged && !confirm(`${untagged} item${untagged > 1 ? 's have' : ' has'} no tags. Save anyway?`)) return;
 
-  tagInput.commit(); // keep a tag typed but not confirmed
-  const rects = editor.rects;
-  const untagged = rects.filter(r => !r.labels.length).length;
-  if (untagged && !confirm(`${untagged} item${untagged > 1 ? 's have' : ' has'} no tags. Save anyway?`)) return;
-
-  btn.disabled = true;
-  try {
-    const name = formatName(Date.now());
-    const items = [];
-    for (const r of rects) {
-      const blob = await editor.crop(r, JPEG_QUALITY);
-      items.push({
-        blob, thumb: await makeThumbnail(blob), name, labels: r.labels,
-        width: Math.round(r.w), height: Math.round(r.h), containerId: r.containerId ?? null,
-      });
+    try {
+      const name = formatName(Date.now());
+      const items = [];
+      for (const [i, r] of rects.entries()) {
+        setBusy(`Saving ${i + 1} of ${rects.length}…`);
+        const image = await step(editor.crop(r, cropOptions), `creating image ${i + 1}`);
+        items.push({ ...image, name, labels: r.labels, containerId: r.containerId ?? null });
+      }
+      setBusy('Storing…');
+      await step(store.addItems(items), 'storing in the database'); // the original photo is not stored
+      message = `Saved ${items.length} item${items.length > 1 ? 's' : ''}`;
+    } catch (err) {
+      console.error(err);
+      setBusy(null);
+      return toast(`Could not save. ${err.message}`);
     }
-    await store.addItems(items); // the original photo is not stored
-    editor.clear();
-    pending = null;
-    toast(`Saved ${items.length} item${items.length > 1 ? 's' : ''}`);
-    history.back();
-  } catch (err) {
-    console.error(err);
-    toast(`Could not save: ${err.message}`);
-    btn.disabled = false;
   }
+  setBusy(null);
+  editor.clear();
+  pending = null;
+  toast(message);
+  if (location.hash === startHash) history.back(); // unless the user already left
+  else route();
 };
 
 // Tag bar: keep it pinned to the bottom of the *visual* viewport, so it sits
@@ -427,30 +454,39 @@ async function reloadItem() {
 
 $('#container-change').onclick = async () => {
   const item = current;
-  const result = await pickContainer({ store, currentId: item.containerId, excludeId: item.id, displayName });
+  const result = await pickContainer({ store, currentId: item.containerId, excludeId: item.id, displayName, imageEl: thumbEl });
   if (result === undefined) return;
+  setBusy('Moving…');
   try {
-    await store.updateItem(item.id, { containerId: result?.id ?? null });
+    await step(store.updateItem(item.id, { containerId: result?.id ?? null }), 'storing in the database');
     toast(result ? 'Moved' : 'Taken out of its container');
     if (current === item) reloadItem();
   } catch (err) {
-    toast(err instanceof ContainmentError ? err.message : `Could not move: ${err.message}`);
+    toast(err instanceof ContainmentError ? err.message : `Could not move. ${err.message}`);
+  } finally {
+    setBusy(null);
   }
 };
 
 $('#img-camera').onclick = () => capture(current.id);
+$('#img-pick').onclick = () => capture(current.id, 'pick');
+$('#img-pick').hidden = !IS_IOS;
 
 $('#photo-back').onclick = () => (history.length > 1 ? history.back() : go('#/', { replace: true }));
 
 $('#photo-save').onclick = async () => {
   itemInput.commit();
+  const startHash = location.hash;
+  setBusy('Saving…');
   try {
     const name = $('#photo-name').value.trim() || formatName(current.createdAt);
-    await store.updateItem(current.id, { name, labels: current.labels });
+    await step(store.updateItem(current.id, { name, labels: current.labels }), 'storing in the database');
+    setBusy(null);
     toast('Saved');
-    history.back();
+    if (location.hash === startHash) history.back();
   } catch (err) {
-    toast(`Could not save: ${err.message}`);
+    setBusy(null);
+    toast(`Could not save. ${err.message}`);
   }
 };
 
@@ -462,12 +498,16 @@ $('#photo-delete').onclick = async () => {
     return toast(`Can’t delete: it contains ${current.itemCount} item${current.itemCount > 1 ? 's' : ''}. Move or delete them first.`);
   }
   if (!confirm(`Delete “${displayName(current)}”?`)) return;
+  const startHash = location.hash;
+  setBusy('Deleting…');
   try {
-    await store.deleteItem(current.id);
+    await step(store.deleteItem(current.id), 'deleting from the database');
+    setBusy(null);
     toast('Deleted');
-    history.back();
+    if (location.hash === startHash) history.back();
   } catch (err) {
-    toast(err instanceof ContainmentError ? `Can’t delete: ${err.message}` : `Could not delete: ${err.message}`);
+    setBusy(null);
+    toast(err instanceof ContainmentError ? `Can’t delete: ${err.message}` : `Could not delete. ${err.message}`);
   }
 };
 

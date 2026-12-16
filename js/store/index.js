@@ -1,15 +1,16 @@
 // The single storage abstraction the UI talks to.
 //
-// Item: { id, createdAt, name, labels, thumb|null, width?, height?,
+// Item: { id, createdAt, name, labels, hasImage, width?, height?,
 //         containerId|null, itemCount }
 //
 // ItemStore interface:
 //   persisted: boolean                                   browser agreed not to evict data
-//   addItems([{ name, labels, blob?, thumb?, width?, height?, containerId? }]) → Promise<id[]>
+//   addItems([{ name, labels, blob?, width?, height?, containerId? }]) → Promise<id[]>
 //   listItems({ label?, containerId? })                  → Promise<Item[]>   newest first
 //   getItem(id)                                          → Promise<Item & { blob|null }>
+//   getImage(id)                                         → Promise<Blob|null>
 //   updateItem(id, { name?, labels?, containerId? })     → Promise<void>     keeps counters, refuses loops
-//   setImage(id, { blob, thumb, width, height })         → Promise<void>
+//   setImage(id, { blob, width, height })                → Promise<void>
 //   deleteItem(id)                                       → Promise<void>     refuses while itemCount > 0
 //   allLabels()                                          → Promise<[{ name, count }]>  most used first
 //   estimate()                                           → Promise<StorageEstimate | null>

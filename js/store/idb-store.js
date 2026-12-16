@@ -2,18 +2,24 @@
 //
 // Layout:
 //   "photos" — item metadata, small enough to list all at once:
-//              { id, createdAt, name, labels: string[], thumb: Blob|null,
+//              { id, createdAt, name, labels: string[], hasImage: boolean,
 //                width?, height?, containerId: string|null, itemCount: number }
 //              indexes: "labels" (multiEntry), "createdAt", "containerId"
-//   "images" — full-size image blobs, loaded only when needed: { id, blob }
-//              (no record for items without an image)
+//   "images" — the item's image, loaded only when shown:
+//              { id, bytes: ArrayBuffer, type }   (no record without an image)
+//              Raw bytes rather than Blobs: Safari's handling of Blobs in
+//              IndexedDB has a long history of bugs. Records written by older
+//              versions as { id, blob } are still read.
+//
+// There are no thumbnails: images are small (max 800 px), and lists show
+// them cropped by CSS.
 //
 // Containment: an item may point to one container (containerId). The
 // container's itemCount is kept in step inside the same transaction as every
 // change, so it can be shown without counting.
 
 const DB_NAME = 'tidybox';
-const DB_VERSION = 2;
+const DB_VERSION = 3;
 
 function req(r) {
   return new Promise((resolve, reject) => {
@@ -52,7 +58,18 @@ function normalizeLabels(labels) {
 
 /** Older records lack the containment fields. */
 function withDefaults(meta) {
-  return meta && { containerId: null, itemCount: 0, thumb: null, ...meta };
+  return meta && { containerId: null, itemCount: 0, hasImage: false, ...meta };
+}
+
+/** Blob → record for the "images" store. Must run *before* opening the transaction. */
+async function imageRecord(id, blob) {
+  return { id, bytes: await blob.arrayBuffer(), type: blob.type || 'image/jpeg' };
+}
+
+function recordToBlob(rec) {
+  if (!rec) return null;
+  if (rec.bytes) return new Blob([rec.bytes], { type: rec.type });
+  return rec.blob ?? null; // written by version ≤ 2
 }
 
 export class ContainmentError extends Error {}
@@ -69,6 +86,19 @@ export async function createIdbStore() {
     }
     if (e.oldVersion < 2) {
       open.transaction.objectStore('photos').createIndex('containerId', 'containerId');
+    }
+    if (e.oldVersion >= 1 && e.oldVersion < 3) {
+      // thumbnails are gone; remember instead whether an image exists
+      const cur = open.transaction.objectStore('photos').openCursor();
+      cur.onsuccess = () => {
+        const c = cur.result;
+        if (!c) return;
+        const v = c.value;
+        v.hasImage = v.hasImage ?? v.thumb != null;
+        delete v.thumb;
+        c.update(v);
+        c.continue();
+      };
     }
   };
   const db = await req(open);
@@ -105,30 +135,32 @@ export async function createIdbStore() {
     persisted,
 
     /**
-     * Create items in one transaction (all or nothing). `blob` and `thumb`
-     * are optional: an item can be just a name, with an image added later.
-     * items: [{ name, labels, blob?, thumb?, width?, height?, containerId? }]
+     * Create items in one transaction (all or nothing). `blob` is optional:
+     * an item can be just a name, with an image added later.
+     * items: [{ name, labels, blob?, width?, height?, containerId? }]
      * @returns {Promise<string[]>} ids
      */
     async addItems(items) {
       const now = Date.now();
+      const prepared = [];
+      for (const it of items) {
+        const id = newId();
+        prepared.push({ ...it, id, image: it.blob ? await imageRecord(id, it.blob) : null });
+      }
       const tx = db.transaction(['photos', 'images'], 'readwrite');
       const photos = tx.objectStore('photos');
-      const ids = [];
-      for (const { blob, thumb, name, labels, width, height, containerId } of items) {
-        const id = newId();
-        ids.push(id);
-        if (blob) tx.objectStore('images').put({ id, blob });
+      for (const { id, image, name, labels, width, height, containerId } of prepared) {
+        if (image) tx.objectStore('images').put(image);
         photos.put({
           id, createdAt: now, name: String(name ?? '').trim(),
           labels: normalizeLabels(labels),
-          thumb: thumb ?? null, width, height,
+          hasImage: !!image, width, height,
           containerId: containerId ?? null, itemCount: 0,
         });
         await adjustCount(photos, containerId, +1);
       }
       await done(tx);
-      return ids;
+      return prepared.map(p => p.id);
     },
 
     /** Newest first. Filters: `label`, or `containerId` (direct contents). */
@@ -146,7 +178,12 @@ export async function createIdbStore() {
         req(tx.objectStore('photos').get(id)),
         req(tx.objectStore('images').get(id)),
       ]);
-      return meta ? { ...withDefaults(meta), blob: image?.blob ?? null } : undefined;
+      return meta ? { ...withDefaults(meta), blob: recordToBlob(image) } : undefined;
+    },
+
+    /** Just the image of an item (Blob), or null. */
+    async getImage(id) {
+      return recordToBlob(await req(db.transaction('images').objectStore('images').get(id)));
     },
 
     /**
@@ -171,13 +208,14 @@ export async function createIdbStore() {
     },
 
     /** Set or replace an item's image. */
-    async setImage(id, { blob, thumb, width, height }) {
+    async setImage(id, { blob, width, height }) {
+      const image = await imageRecord(id, blob);
       const tx = db.transaction(['photos', 'images'], 'readwrite');
       const photos = tx.objectStore('photos');
       const meta = withDefaults(await req(photos.get(id)));
       if (!meta) throw new Error('Item not found.');
-      tx.objectStore('images').put({ id, blob });
-      Object.assign(meta, { thumb, width, height });
+      tx.objectStore('images').put(image);
+      Object.assign(meta, { hasImage: true, width, height });
       photos.put(meta);
       await done(tx);
     },

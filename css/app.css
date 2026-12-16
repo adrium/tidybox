@@ -197,6 +197,20 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .picker-check { color: var(--accent); font-weight: 700; }
 .picker-empty { color: var(--muted); padding: 24px 4px; text-align: center; }
 
+.busy {
+  position: fixed; inset: 0; z-index: 40; display: flex; align-items: center; justify-content: center;
+  background: rgba(0,0,0,.25); touch-action: none;
+}
+.busy-box {
+  display: flex; align-items: center; gap: 12px; padding: 14px 20px; border-radius: 14px;
+  background: var(--card); color: var(--fg); box-shadow: 0 6px 24px rgba(0,0,0,.25); font-weight: 600;
+}
+.spinner {
+  width: 20px; height: 20px; border-radius: 50%;
+  border: 3px solid var(--chip); border-top-color: var(--accent); animation: spin .8s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
 .toast {
   position: fixed; left: 50%; bottom: calc(100px + env(safe-area-inset-bottom)); transform: translateX(-50%);
   background: var(--fg); color: var(--bg); padding: 8px 16px; border-radius: 999px; font-size: .9rem;

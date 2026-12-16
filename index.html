@@ -23,9 +23,11 @@
     <p id="empty" class="empty" hidden>Nothing saved yet. Take a photo, then mark the items you want to keep.</p>
     <ul id="grid" class="grid"></ul>
     <div class="fabs">
+      <button id="btn-pick" class="fab small" title="Choose from library" aria-label="Choose from library" hidden>🖼</button>
       <button id="btn-camera" class="fab" title="Take photo" aria-label="Take photo">📷</button>
     </div>
     <input id="in-camera" type="file" accept="image/*" capture="environment" hidden>
+    <input id="in-pick" type="file" accept="image/*" hidden>
   </section>
 
   <!-- Mark regions on a fresh photo; only the regions are saved -->
@@ -63,6 +65,7 @@
     <div class="row img-actions">
       <span id="img-actions-label" class="muted">Replace image</span>
       <button id="img-camera" class="btn-sm" type="button">📷 Camera</button>
+      <button id="img-pick" class="btn-sm" type="button" hidden>🖼 Choose</button>
     </div>
 
     <div class="row container-row">
@@ -79,6 +82,9 @@
       <ul id="contents-list"></ul>
     </section>
   </section>
+
+  <!-- Locks the whole UI while saving -->
+  <div id="busy" class="busy" hidden><div class="busy-box"><span class="spinner"></span><span id="busy-text"></span></div></div>
 
   <div id="toast" class="toast" role="status" hidden></div>
 </body>

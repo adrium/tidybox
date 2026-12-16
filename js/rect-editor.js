@@ -17,7 +17,7 @@
 //   ed.onSelect = (rect | null, { created, pointerType }) => …
 //   ed.onChange = rects => …
 //   ed.setLabels(id, labels); ed.remove(id); ed.select(id)
-//   const jpeg = await ed.crop(rect, 0.8);
+//   const { blob, width, height } = await ed.crop(rect, { quality: 0.8, maxSize: 800 });
 
 const MIN_SIZE = 12;   // smallest rectangle, in screen px
 const DRAG_START = 5;  // movement (screen px) before a press becomes a drag
@@ -105,14 +105,26 @@ export class RectEditor {
     this.onChange(this.rects);
   }
 
-  /** Cut a rectangle out of the image at full resolution → JPEG Blob. */
-  crop(rect, quality = 0.8) {
+  /**
+   * Cut a rectangle out of the full-resolution image, scaled down so its
+   * longest side is at most `maxSize` → { blob (JPEG), width, height }.
+   * The canvas is released right after encoding (iOS caps total canvas memory).
+   */
+  crop(rect, { quality = 0.8, maxSize = Infinity } = {}) {
     const x = Math.round(rect.x), y = Math.round(rect.y);
     const w = Math.max(1, Math.round(rect.w)), h = Math.max(1, Math.round(rect.h));
-    const canvas = Object.assign(document.createElement('canvas'), { width: w, height: h });
-    canvas.getContext('2d').drawImage(this.#img, x, y, w, h, 0, 0, w, h);
+    const scale = Math.min(1, maxSize / Math.max(w, h));
+    const width = Math.max(1, Math.round(w * scale)), height = Math.max(1, Math.round(h * scale));
+    const canvas = Object.assign(document.createElement('canvas'), { width, height });
+    const ctx = canvas.getContext('2d');
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(this.#img, x, y, w, h, 0, 0, width, height);
     return new Promise((resolve, reject) =>
-      canvas.toBlob(b => (b ? resolve(b) : reject(new Error('Crop failed'))), 'image/jpeg', quality));
+      canvas.toBlob(blob => {
+        canvas.width = canvas.height = 0; // free the pixel memory now, not at GC
+        blob ? resolve({ blob, width, height }) : reject(new Error('Could not create the image'));
+      }, 'image/jpeg', quality));
   }
 
   /** Call when the pinch-zoom level changes, so handles keep their on-screen size. */

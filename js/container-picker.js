@@ -1,6 +1,7 @@
 // Full-screen sheet for choosing an item's container.
 //
-//   const result = await pickContainer({ store, currentId, excludeId, displayName });
+//   const result = await pickContainer({ store, currentId, excludeId, displayName, imageEl });
+//   imageEl(item, className) → element showing the item's image or a placeholder
 //   result === undefined      → cancelled, change nothing
 //   result === null           → "No container"
 //   result === { id, created }→ chosen (created: true if made here from a name)
@@ -25,7 +26,7 @@ const el = (tag, props = {}, ...children) => {
   return e;
 };
 
-export async function pickContainer({ store, currentId = null, excludeId = null, displayName }) {
+export async function pickContainer({ store, currentId = null, excludeId = null, displayName, imageEl }) {
   const all = await store.listItems();
 
   // hide excludeId and its descendants
@@ -51,9 +52,6 @@ export async function pickContainer({ store, currentId = null, excludeId = null,
       (b.itemCount > 0) - (a.itemCount > 0) ||
       b.createdAt - a.createdAt);
 
-  const urls = [];
-  const thumbUrl = blob => { const u = URL.createObjectURL(blob); urls.push(u); return u; };
-
   return new Promise(resolve => {
     const search = el('input', {
       type: 'search', placeholder: 'Search or type a new container name',
@@ -71,7 +69,6 @@ export async function pickContainer({ store, currentId = null, excludeId = null,
     function close(result) {
       window.removeEventListener('hashchange', onHash);
       sheet.remove();
-      urls.forEach(u => URL.revokeObjectURL(u));
       if (result?.id) rememberContainer(result.id);
       resolve(result);
     }
@@ -106,9 +103,7 @@ export async function pickContainer({ store, currentId = null, excludeId = null,
           () => close(null)));
       }
       for (const it of matches.slice(0, 200)) {
-        const thumb = it.thumb
-          ? el('img', { className: 'picker-thumb', src: thumbUrl(it.thumb), alt: '' })
-          : el('span', { className: 'picker-thumb placeholder', textContent: '📦' });
+        const thumb = imageEl(it, 'picker-thumb');
         const meta = [it.itemCount ? `${it.itemCount} inside` : '', it.labels.join(', ')].filter(Boolean).join(' · ');
         rows.push(row([thumb,
           el('span', { className: 'picker-text' },
