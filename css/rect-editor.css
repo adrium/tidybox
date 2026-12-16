@@ -1,0 +1,92 @@
+/* RectEditor styles. Sizes are divided by --z (pinch-zoom level) so handles
+   keep the same on-screen size when the user zooms in. */
+.re-stage {
+  --z: 1;
+  --pad: 48px;               /* room for the × button outside any rectangle */
+  --slop: calc(14px / var(--z));   /* grab distance around edges */
+  --hit: calc(40px / var(--z));    /* touch target of corners / centre */
+  --accent-re: #3b82f6;
+  display: flex; justify-content: center;
+  padding: var(--pad);
+  touch-action: pinch-zoom;  /* 1 finger = ours, 2 fingers = browser zoom/pan */
+  user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+  cursor: crosshair;
+}
+.re-frame { position: relative; line-height: 0; max-width: 100%; }
+.re-frame img {
+  display: block; max-width: 100%; max-height: 65vh;
+  pointer-events: none; -webkit-user-drag: none;
+}
+.re-layer { position: absolute; inset: 0; }
+
+.re-box {
+  position: absolute; pointer-events: none;
+  outline: calc(2px / var(--z)) solid rgba(255, 255, 255, .9);
+  box-shadow: 0 0 0 calc(3px / var(--z)) rgba(0, 0, 0, .35);
+  background: rgba(59, 130, 246, .08);
+}
+.re-box.sel {
+  z-index: 1;   /* only so the selected box's handles stay on top */
+  outline-color: var(--accent-re);
+  background: rgba(59, 130, 246, .18);
+}
+.re-box > [data-role] { position: absolute; pointer-events: auto; }
+
+.re-edge { cursor: move; }
+.re-edge.t { left: calc(-1 * var(--slop)); right: calc(-1 * var(--slop)); top: calc(-1 * var(--slop)); height: calc(2 * var(--slop)); }
+.re-edge.b { left: calc(-1 * var(--slop)); right: calc(-1 * var(--slop)); bottom: calc(-1 * var(--slop)); height: calc(2 * var(--slop)); }
+.re-edge.l { top: calc(-1 * var(--slop)); bottom: calc(-1 * var(--slop)); left: calc(-1 * var(--slop)); width: calc(2 * var(--slop)); }
+.re-edge.r { top: calc(-1 * var(--slop)); bottom: calc(-1 * var(--slop)); right: calc(-1 * var(--slop)); width: calc(2 * var(--slop)); }
+
+.re-corner, .re-move, .re-close { display: none; }
+.re-box.sel .re-corner, .re-box.sel .re-close { display: block; }
+.re-box.sel:not(.small) .re-move { display: flex; }
+
+.re-corner {
+  width: var(--hit); height: var(--hit);
+  margin: calc(var(--hit) / -2);
+}
+.re-corner::after {
+  content: ""; position: absolute; left: 50%; top: 50%;
+  width: calc(14px / var(--z)); height: calc(14px / var(--z));
+  transform: translate(-50%, -50%);
+  background: #fff; border: calc(2px / var(--z)) solid var(--accent-re); border-radius: 50%;
+  box-sizing: border-box;
+}
+.re-corner.nw { left: 0; top: 0; cursor: nwse-resize; }
+.re-corner.se { left: 100%; top: 100%; cursor: nwse-resize; }
+.re-corner.ne { left: 100%; top: 0; cursor: nesw-resize; }
+.re-corner.sw { left: 0; top: 100%; cursor: nesw-resize; }
+
+.re-move {
+  left: 50%; top: 50%;
+  width: var(--hit); height: var(--hit); margin: calc(var(--hit) / -2);
+  align-items: center; justify-content: center; border-radius: 50%;
+  background: rgba(0, 0, 0, .45); color: #fff; font-size: calc(20px / var(--z)); line-height: 1;
+  cursor: move;
+}
+
+/* Outside the top-right corner, clear of the corner's touch target.
+   Reaches 46px out, which the stage padding (--pad) always leaves room for. */
+.re-close {
+  left: calc(100% + 18px / var(--z)); top: calc(-46px / var(--z));
+  width: calc(28px / var(--z)); height: calc(28px / var(--z));
+  padding: 0; border: 0; border-radius: 50%;
+  background: #dc2626; color: #fff;
+  font-size: calc(18px / var(--z)); line-height: calc(28px / var(--z));
+  box-shadow: 0 1px 4px rgba(0, 0, 0, .4); cursor: pointer;
+}
+
+.re-tag {
+  position: absolute; left: calc(-2px / var(--z)); bottom: 100%;
+  margin-bottom: calc(3px / var(--z));
+  max-width: max(100%, calc(160px / var(--z)));
+  padding: calc(1px / var(--z)) calc(6px / var(--z));
+  background: rgba(0, 0, 0, .6); color: #fff; border-radius: calc(4px / var(--z));
+  font: 600 calc(11px / var(--z))/1.5 system-ui, sans-serif;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  pointer-events: none;
+}
+.re-box.sel .re-tag { background: var(--accent-re); }
+
+.re-dragging, .re-dragging * { cursor: grabbing !important; }

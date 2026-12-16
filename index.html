@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <!-- No maximum-scale / user-scalable=no: pinch-zoom stays available. -->
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#1f2933">
+  <title>TidyBox</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="css/app.css">
+  <link rel="stylesheet" href="css/rect-editor.css">
+  <script type="module" src="js/app.js"></script>
+</head>
+<body>
+  <!-- Gallery of saved crops -->
+  <section id="view-gallery" class="view" hidden>
+    <header class="bar">
+      <h1>TidyBox</h1>
+      <input id="search" class="search" type="search" placeholder="Search" aria-label="Search names and tags" autocomplete="off" enterkeyhint="search">
+      <button id="btn-sort" class="sort-toggle" type="button" title="Change tag order"></button>
+    </header>
+    <nav id="filters" class="chips scroll" aria-label="Filter by tag"></nav>
+    <p id="empty" class="empty" hidden>Nothing saved yet. Take a photo, then mark the items you want to keep.</p>
+    <ul id="grid" class="grid"></ul>
+    <div class="fabs">
+      <button id="btn-camera" class="fab" title="Take photo" aria-label="Take photo">📷</button>
+    </div>
+    <input id="in-camera" type="file" accept="image/*" capture="environment" hidden>
+  </section>
+
+  <!-- Mark regions on a fresh photo; only the regions are saved -->
+  <section id="view-crop" class="view" hidden>
+    <header class="bar">
+      <button id="crop-back" class="icon" aria-label="Discard">←</button>
+      <h1 id="crop-title">Mark items</h1>
+      <button id="crop-save" class="primary-sm" disabled>Save</button>
+    </header>
+    <p id="crop-hint" class="hint">Drag across the photo to mark a region. Tap a region's edge to select it.</p>
+    <div id="crop-stage"></div>
+  </section>
+
+  <!-- Tag bar for the selected region; JS keeps it at the bottom of the
+       visible area (above the keyboard, unaffected by pinch-zoom). -->
+  <div id="tagbar" class="tagbar" hidden>
+    <div class="tagbar-head">
+      <strong id="tagbar-title"></strong>
+      <button id="tagbar-done" class="link">Done</button>
+    </div>
+    <button id="tagbar-container" class="container-btn" type="button"></button>
+    <div id="tagbar-input"></div>
+  </div>
+
+  <!-- One item: name, image, container, tags, contents -->
+  <section id="view-photo" class="view" hidden>
+    <header class="bar">
+      <button id="photo-back" class="icon" aria-label="Back">←</button>
+      <input id="photo-name" class="title-input" type="text" aria-label="Name" enterkeyhint="done" autocomplete="off">
+      <button id="photo-delete" class="icon danger" aria-label="Delete">🗑</button>
+    </header>
+
+    <img id="photo-img" class="photo" alt="">
+    <div id="photo-noimg" class="photo-placeholder" hidden><span>📦</span>No image yet</div>
+    <div class="row img-actions">
+      <span id="img-actions-label" class="muted">Replace image</span>
+      <button id="img-camera" class="btn-sm" type="button">📷 Camera</button>
+    </div>
+
+    <div class="row container-row">
+      <span class="muted">In</span>
+      <button id="container-link" class="container-link" type="button"></button>
+      <button id="container-change" class="btn-sm" type="button">Change</button>
+    </div>
+
+    <div id="photo-labels" class="editor"></div>
+    <button id="photo-save" class="primary">Save name &amp; tags</button>
+
+    <section id="contents" class="contents" hidden>
+      <h2 id="contents-title"></h2>
+      <ul id="contents-list"></ul>
+    </section>
+  </section>
+
+  <div id="toast" class="toast" role="status" hidden></div>
+</body>
+</html>
