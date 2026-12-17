@@ -220,19 +220,77 @@ export async function createIdbStore() {
       await done(tx);
     },
 
-    /** Refuses while the item still contains other items. */
-    async deleteItem(id) {
+    /**
+     * Delete one item. If it contains items, `contents` says what happens to them:
+     *   'unpack' — they stay, with their container reference removed
+     *   'delete' — they are deleted too; refused if any of them is itself a container
+     * Without `contents`, an item with contents is refused.
+     */
+    async deleteItem(id, { contents } = {}) {
       const tx = db.transaction(['photos', 'images'], 'readwrite');
       const photos = tx.objectStore('photos');
+      const images = tx.objectStore('images');
+      const fail = message => { tx.abort(); throw new ContainmentError(message); };
       const meta = withDefaults(await req(photos.get(id)));
       if (!meta) return;
       if (meta.itemCount > 0) {
-        tx.abort();
-        throw new ContainmentError(`It still contains ${meta.itemCount} item${meta.itemCount > 1 ? 's' : ''}.`);
+        const children = (await req(photos.index('containerId').getAll(id))).map(withDefaults);
+        if (contents === 'unpack') {
+          for (const c of children) { c.containerId = null; photos.put(c); }
+        } else if (contents === 'delete') {
+          if (children.some(c => c.itemCount > 0)) fail('Some of its items contain other items.');
+          for (const c of children) { photos.delete(c.id); images.delete(c.id); }
+        } else {
+          fail(`It still contains ${meta.itemCount} item${meta.itemCount > 1 ? 's' : ''}.`);
+        }
       }
       await adjustCount(photos, meta.containerId, -1);
       photos.delete(id);
-      tx.objectStore('images').delete(id);
+      images.delete(id);
+      await done(tx);
+    },
+
+    /**
+     * Delete several items in one transaction. Items that contain something
+     * are left alone. @returns {Promise<{ deleted: number, kept: number }>}
+     */
+    async deleteItems(ids) {
+      const tx = db.transaction(['photos', 'images'], 'readwrite');
+      const photos = tx.objectStore('photos');
+      // decide on the state before any deletion
+      const metas = (await Promise.all(ids.map(id => req(photos.get(id))))).filter(Boolean).map(withDefaults);
+      const doomed = metas.filter(m => m.itemCount === 0);
+      for (const m of doomed) {
+        await adjustCount(photos, m.containerId, -1);
+        photos.delete(m.id);
+        tx.objectStore('images').delete(m.id);
+      }
+      await done(tx);
+      return { deleted: doomed.length, kept: metas.length - doomed.length };
+    },
+
+    /**
+     * Put several items into `containerId`, or take them out of their
+     * container with null ("unpack"). All or nothing; loops are refused.
+     */
+    async moveItems(ids, containerId) {
+      const target = containerId ?? null;
+      const tx = db.transaction('photos', 'readwrite');
+      const photos = tx.objectStore('photos');
+      try {
+        for (const id of ids) {
+          const meta = withDefaults(await req(photos.get(id))); // fresh: counts may have changed
+          if (!meta || meta.containerId === target) continue;
+          if (target) await checkNoCycle(photos, id, target);
+          await adjustCount(photos, meta.containerId, -1);
+          await adjustCount(photos, target, +1);
+          meta.containerId = target;
+          photos.put(meta);
+        }
+      } catch (err) {
+        try { tx.abort(); } catch { /* already finished */ }
+        throw err;
+      }
       await done(tx);
     },
 

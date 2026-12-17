@@ -2,7 +2,7 @@
 // Hash routes keep the Android back button working: Capacitor's WebView
 // navigates back through history and closes the app at the first entry.
 //
-//   #/             home: all items; search, 'contains items' filter, tag filter
+//   #/             home: all items; search, filters, selection (move / unpack / delete)
 //   #/new          mark regions on a captured photo (new items), or choose the
 //                  area for an item's new image (replace mode)
 //   #/item/<id>    one item: name, tags, image, container, contents, delete
@@ -12,15 +12,11 @@ import { UrlPool, LazyImages } from './image.js';
 import { RectEditor } from './rect-editor.js';
 import { createLabelInput } from './label-input.js';
 import { pickContainer } from './container-picker.js';
+import { showDialog } from './dialog.js';
 
 const JPEG_QUALITY = 0.8;
 const MAX_IMAGE_SIZE = 800;     // longest side of stored images, px (cropped from the full-resolution photo)
 const STEP_TIMEOUT = 20000;     // ms before a save step is reported as stuck
-
-// iOS can't offer the photo library from a camera input, so it gets an extra
-// "choose" button. iPadOS reports itself as a Mac, hence the touch check.
-const IS_IOS = /iPhone|iPad|iPod/.test(navigator.userAgent) ||
-  (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
 
 const $ = sel => document.querySelector(sel);
 const el = (tag, props = {}, ...children) => {
@@ -34,9 +30,19 @@ const urls = new UrlPool();
 const images = new LazyImages(id => store.getImage(id), urls);
 // Photo waiting on the crop screen: { file, mode: 'new' } or { file, mode: 'replace', itemId }
 let pending = null;
-// Home filter: null = all, CONTAINERS = items holding something, otherwise a tag.
-const CONTAINERS = Symbol('containers');
+// Home filter: null = all, one of SPECIAL, or a tag (string).
+// Special filters use keys that can't be tags (tags never contain ':').
+const SPECIAL = {
+  ':containers': { label: 'Containers', test: it => it.itemCount > 0 },
+  ':items': { label: 'Items', test: it => it.itemCount === 0 },
+  ':untagged': { label: 'Untagged', test: it => it.labels.length === 0 },
+};
 let filter = null;
+
+// Home selection mode
+let selecting = false;
+const selected = new Set();   // item ids
+let shownItems = [];          // items currently on the home grid
 
 // Tag order on the home screen: 'count' (most used first) or 'alpha'. Remembered per device.
 let tagSort = 'count';
@@ -102,6 +108,7 @@ async function route() {
   }
   if (editor.blob && !saving) editor.clear(); // left the crop screen (e.g. Android back)
   pending = null;
+  if (path) setSelecting(false); // selection lives on the home screen only
   if ((path === 'item' || path === 'photo') && arg) {
     const item = await store.getItem(decodeURIComponent(arg));
     if (!item) return go('#/', { replace: true });
@@ -114,25 +121,28 @@ async function route() {
 
 async function showHome() {
   const [items, labels] = await Promise.all([
-    store.listItems({ label: typeof filter === 'string' ? filter : undefined }),
+    store.listItems({ label: filter && !SPECIAL[filter] ? filter : undefined }),
     store.allLabels(),
   ]);
-  if (typeof filter === 'string' && !labels.some(l => l.name === filter)) filter = null;
+  if (filter && !SPECIAL[filter] && !labels.some(l => l.name === filter)) filter = null;
   if (tagSort === 'alpha') labels.sort((a, b) => a.name.localeCompare(b.name));
-  $('#btn-sort').textContent = tagSort === 'alpha' ? 'A–Z' : 'By count';
+  $('#btn-sort').textContent = tagSort === 'alpha' ? 'A–Z' : 'Count';
   $('#btn-sort').hidden = labels.length < 2;
 
   $('#filters').replaceChildren(
-    ...(items.length || filter ? [chipToggle('All', null), chipToggle('Contains items', CONTAINERS)] : []),
+    ...(items.length || filter ? [chipToggle('All', null), ...Object.entries(SPECIAL).map(([key, f]) => chipToggle(f.label, key))] : []),
     ...labels.map(l => chipToggle(l.name, l.name, l.count)),
   );
 
   const q = $('#search').value.trim().toLowerCase();
+  const special = SPECIAL[filter];
   const shown = items.filter(it =>
-    (filter !== CONTAINERS || it.itemCount > 0) &&
+    (!special || special.test(it)) &&
     (!q || displayName(it).toLowerCase().includes(q) || it.labels.some(l => l.includes(q))));
+  shownItems = shown;
 
   $('#grid').replaceChildren(...shown.map(tile));
+  updateSelectionUi();
   $('#empty').hidden = shown.length > 0;
   $('#empty').textContent = items.length || filter || q
     ? 'Nothing matches.'
@@ -142,7 +152,9 @@ async function showHome() {
 
 function tile(item) {
   const name = displayName(item);
-  const li = el('li', { title: name, onclick: () => go(itemHash(item.id)) });
+  const li = el('li', { title: name, onclick: () => (selecting ? toggleSelected(item.id, li) : go(itemHash(item.id))) });
+  li.dataset.id = item.id;
+  li.classList.toggle('selected', selected.has(item.id));
   if (item.hasImage) {
     li.append(thumbEl(item, 'tile-img'));
     if (item.labels.length) li.append(el('div', { className: 'tags', textContent: item.labels.join(' · ') }));
@@ -166,35 +178,126 @@ $('#search').oninput = () => showHome();
 function chipToggle(text, value, count) {
   const b = el('button', { className: 'chip', type: 'button', textContent: text });
   if (count) b.append(el('span', { className: 'n', textContent: count }));
-  if (value === CONTAINERS || value === null) b.classList.add('special');
+  if (value === null || SPECIAL[value]) b.classList.add('special');
   b.setAttribute('aria-pressed', String(filter === value));
   b.onclick = () => { filter = value; showHome(); };
   return b;
 }
 
+// ---------- selection (home) ----------
+
+function setSelecting(on) {
+  selecting = on;
+  selected.clear();
+  $('#view-gallery .bar:not(.select-bar)').hidden = on;
+  $('#select-bar').hidden = !on;
+  $('#select-actions').hidden = !on;
+  $('#view-gallery .fabs').hidden = on;
+  $('#view-gallery').classList.toggle('selecting', on);
+  document.querySelectorAll('#grid li.selected').forEach(li => li.classList.remove('selected'));
+  updateSelectionUi();
+}
+
+function toggleSelected(id, li) {
+  if (selected.has(id)) selected.delete(id); else selected.add(id);
+  li.classList.toggle('selected', selected.has(id));
+  updateSelectionUi();
+}
+
+function selectedItems() {
+  return shownItems.filter(it => selected.has(it.id));
+}
+
+function updateSelectionUi() {
+  if (!selecting) return;
+  // forget ids no longer on screen (filtered out or deleted)
+  for (const id of selected) if (!shownItems.some(it => it.id === id)) selected.delete(id);
+  const sel = selectedItems();
+  $('#select-count').textContent = `${sel.length} selected`;
+  $('#select-all').textContent = sel.length && sel.length === shownItems.length ? 'None' : 'All';
+  $('#sel-move').disabled = !sel.length;
+  $('#sel-unpack').disabled = !sel.some(it => it.containerId);
+  $('#sel-delete').disabled = !sel.some(it => it.itemCount === 0);
+}
+
+$('#btn-select').onclick = () => setSelecting(true);
+$('#select-cancel').onclick = () => setSelecting(false);
+$('#select-all').onclick = () => {
+  const all = selected.size !== shownItems.length;
+  selected.clear();
+  if (all) shownItems.forEach(it => selected.add(it.id));
+  document.querySelectorAll('#grid li').forEach(li => li.classList.toggle('selected', selected.has(li.dataset.id)));
+  updateSelectionUi();
+};
+
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+$('#sel-move').onclick = async () => {
+  const ids = selectedItems().map(it => it.id);
+  const result = await pickContainer({ store, excludeIds: ids, displayName, imageEl: thumbEl, allowNone: false });
+  if (!result) return; // cancelled
+  await selectionAction('Moving…', async () => {
+    await store.moveItems(ids, result.id);
+    return `Moved ${plural(ids.length, 'item')}`;
+  });
+};
+
+$('#sel-unpack').onclick = async () => {
+  const ids = selectedItems().filter(it => it.containerId).map(it => it.id);
+  await selectionAction('Unpacking…', async () => {
+    await store.moveItems(ids, null);
+    return `Unpacked ${plural(ids.length, 'item')}`;
+  });
+};
+
+$('#sel-delete').onclick = async () => {
+  const sel = selectedItems();
+  const deletable = sel.filter(it => it.itemCount === 0).length;
+  const kept = sel.length - deletable;
+  const choice = await showDialog({
+    title: `Delete ${plural(deletable, 'item')}?`,
+    message: kept ? `${plural(kept, 'container')} with contents will be kept.` : '',
+    actions: [{ label: 'Delete', value: 'delete', danger: true }],
+  });
+  if (choice !== 'delete') return;
+  await selectionAction('Deleting…', async () => {
+    const r = await store.deleteItems(sel.map(it => it.id));
+    return `Deleted ${plural(r.deleted, 'item')}${r.kept ? `, kept ${plural(r.kept, 'container')}` : ''}`;
+  });
+};
+
+async function selectionAction(busyText, run) {
+  setBusy(busyText);
+  try {
+    const message = await step(run(), 'storing in the database');
+    setBusy(null);
+    toast(message);
+    setSelecting(false);
+  } catch (err) {
+    setBusy(null);
+    toast(err instanceof ContainmentError ? err.message : `Could not do that. ${err.message}`);
+  }
+  showHome();
+}
+
 // ---------- capture ----------
-// Hidden file inputs serve "new photo" (home) and "replace image" (item).
-// #in-camera opens the camera on phones (a file picker on desktop);
-// #in-pick (iOS only) offers the photo library.
+// One hidden file input serves "new photo" (home) and "replace image" (item).
+// It has no `capture` attribute, so phones offer camera and photo library.
 
 let captureFor = null; // null = new items, otherwise the item id whose image is replaced
 
-function capture(itemId = null, source = 'camera') {
+function capture(itemId = null) {
   captureFor = itemId;
-  $(source === 'pick' ? '#in-pick' : '#in-camera').click();
+  $('#in-photo').click();
 }
-for (const input of ['#in-camera', '#in-pick']) {
-  $(input).onchange = e => {
-    const file = e.target.files?.[0];
-    e.target.value = ''; // allow choosing the same file again
-    if (!file) return;
-    pending = captureFor ? { file, mode: 'replace', itemId: captureFor } : { file, mode: 'new' };
-    go('#/new');
-  };
-}
-$('#btn-camera').onclick = () => capture();
-$('#btn-pick').onclick = () => capture(null, 'pick');
-$('#btn-pick').hidden = !IS_IOS;
+$('#in-photo').onchange = e => {
+  const file = e.target.files?.[0];
+  e.target.value = ''; // allow choosing the same file again
+  if (!file) return;
+  pending = captureFor ? { file, mode: 'replace', itemId: captureFor } : { file, mode: 'new' };
+  go('#/new');
+};
+$('#btn-photo').onclick = () => capture();
 
 // ---------- crop screen ----------
 
@@ -441,8 +544,6 @@ async function showItem(item) {
         el('small', { className: 'muted', textContent: [c.itemCount ? `${c.itemCount} inside` : '', c.labels.join(', ')].filter(Boolean).join(' · ') })),
       el('span', { className: 'chev', textContent: '›' })))));
 
-  $('#photo-delete').classList.toggle('blocked', item.itemCount > 0);
-  $('#photo-delete').title = item.itemCount > 0 ? 'Empty it first' : 'Delete';
   $('#view-photo').hidden = false;
 }
 
@@ -468,9 +569,7 @@ $('#container-change').onclick = async () => {
   }
 };
 
-$('#img-camera').onclick = () => capture(current.id);
-$('#img-pick').onclick = () => capture(current.id, 'pick');
-$('#img-pick').hidden = !IS_IOS;
+$('#img-photo').onclick = () => capture(current.id);
 
 $('#photo-back').onclick = () => (history.length > 1 ? history.back() : go('#/', { replace: true }));
 
@@ -494,14 +593,33 @@ $('#photo-name').onkeydown = e => { if (e.key === 'Enter') e.target.blur(); };
 
 $('#photo-delete').onclick = async () => {
   if (!current) return;
-  if (current.itemCount > 0) {
-    return toast(`Can’t delete: it contains ${current.itemCount} item${current.itemCount > 1 ? 's' : ''}. Move or delete them first.`);
+  const item = current;
+  const title = `Delete “${displayName(item)}”?`;
+  let contents;
+  if (item.itemCount > 0) {
+    // A container: its contents are either unpacked or deleted along with it.
+    const children = await store.listItems({ containerId: item.id });
+    const nested = children.filter(c => c.itemCount > 0).length;
+    contents = await showDialog({
+      title,
+      message: `It contains ${plural(children.length, 'item')}.`,
+      actions: [
+        { label: 'Unpack items', value: 'unpack', note: 'Delete only the container; its items stay, without container' },
+        nested
+          ? { label: 'Delete items too', value: 'delete', danger: true, disabled: true,
+              note: `Not possible: ${plural(nested, 'item')} inside ${nested === 1 ? 'is a container' : 'are containers'}` }
+          : { label: 'Delete items too', value: 'delete', danger: true, note: `Deletes ${plural(children.length + 1, 'item')} in total` },
+      ],
+    });
+    if (!contents) return;
+  } else {
+    const choice = await showDialog({ title, actions: [{ label: 'Delete', value: 'delete', danger: true }] });
+    if (!choice) return;
   }
-  if (!confirm(`Delete “${displayName(current)}”?`)) return;
   const startHash = location.hash;
   setBusy('Deleting…');
   try {
-    await step(store.deleteItem(current.id), 'deleting from the database');
+    await step(store.deleteItem(item.id, { contents }), 'deleting from the database');
     setBusy(null);
     toast('Deleted');
     if (location.hash === startHash) history.back();

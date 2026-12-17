@@ -11,7 +11,11 @@
 //   getImage(id)                                         → Promise<Blob|null>
 //   updateItem(id, { name?, labels?, containerId? })     → Promise<void>     keeps counters, refuses loops
 //   setImage(id, { blob, width, height })                → Promise<void>
-//   deleteItem(id)                                       → Promise<void>     refuses while itemCount > 0
+//   deleteItem(id, { contents?: 'unpack'|'delete' })     → Promise<void>     with contents: unpack them, or
+//                                                                          delete them (refused if any is a container);
+//                                                                          without: refused while itemCount > 0
+//   deleteItems(ids)                                     → Promise<{ deleted, kept }>  skips items with contents
+//   moveItems(ids, containerId|null)                     → Promise<void>     null = unpack; refuses loops
 //   allLabels()                                          → Promise<[{ name, count }]>  most used first
 //   estimate()                                           → Promise<StorageEstimate | null>
 //

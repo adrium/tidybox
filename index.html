@@ -7,9 +7,27 @@
   <meta name="theme-color" content="#1f2933">
   <title>TidyBox</title>
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="css/app.css">
-  <link rel="stylesheet" href="css/rect-editor.css">
-  <script type="module" src="js/app.js"></script>
+  <script>
+    // Cache-proof loading: every stylesheet and JS module is requested with
+    // ?v=VERSION, so a browser can never mix files of two versions.
+    // Bump VERSION whenever any file under css/ or js/ changes.
+    (() => {
+      const VERSION = '9';
+      const modules = ['app.js', 'store/index.js', 'store/idb-store.js', 'image.js',
+        'rect-editor.js', 'label-input.js', 'container-picker.js', 'dialog.js'];
+      // An import map rewrites the imports inside the modules as well.
+      const map = document.createElement('script');
+      map.type = 'importmap';
+      map.textContent = JSON.stringify({
+        imports: Object.fromEntries(modules.map(m => [`./js/${m}`, `./js/${m}?v=${VERSION}`])),
+      });
+      document.head.append(map);
+      for (const css of ['css/app.css', 'css/rect-editor.css']) {
+        document.head.append(Object.assign(document.createElement('link'), { rel: 'stylesheet', href: `${css}?v=${VERSION}` }));
+      }
+      document.head.append(Object.assign(document.createElement('script'), { type: 'module', src: `js/app.js?v=${VERSION}` }));
+    })();
+  </script>
 </head>
 <body>
   <!-- Gallery of saved crops -->
@@ -18,16 +36,27 @@
       <h1>TidyBox</h1>
       <input id="search" class="search" type="search" placeholder="Search" aria-label="Search names and tags" autocomplete="off" enterkeyhint="search">
       <button id="btn-sort" class="sort-toggle" type="button" title="Change tag order"></button>
+      <button id="btn-select" class="sort-toggle" type="button">Select</button>
+    </header>
+    <header id="select-bar" class="bar select-bar" hidden>
+      <button id="select-cancel" class="icon" type="button" aria-label="End selection">✕</button>
+      <h1 id="select-count">0 selected</h1>
+      <button id="select-all" class="sort-toggle" type="button">All</button>
     </header>
     <nav id="filters" class="chips scroll" aria-label="Filter by tag"></nav>
     <p id="empty" class="empty" hidden>Nothing saved yet. Take a photo, then mark the items you want to keep.</p>
     <ul id="grid" class="grid"></ul>
     <div class="fabs">
-      <button id="btn-pick" class="fab small" title="Choose from library" aria-label="Choose from library" hidden>🖼</button>
-      <button id="btn-camera" class="fab" title="Take photo" aria-label="Take photo">📷</button>
+      <button id="btn-photo" class="fab" title="Add photo" aria-label="Add photo">📷</button>
     </div>
-    <input id="in-camera" type="file" accept="image/*" capture="environment" hidden>
-    <input id="in-pick" type="file" accept="image/*" hidden>
+    <div id="select-actions" class="select-actions" hidden>
+      <button id="sel-move" type="button">Move…</button>
+      <button id="sel-unpack" type="button">Unpack</button>
+      <button id="sel-delete" type="button" class="danger">Delete</button>
+    </div>
+    <!-- No `capture` attribute: phones then offer a menu with camera *and*
+         photo library (iOS and Android alike); desktop opens a file picker. -->
+    <input id="in-photo" type="file" accept="image/*" hidden>
   </section>
 
   <!-- Mark regions on a fresh photo; only the regions are saved -->
@@ -64,8 +93,7 @@
     <div id="photo-noimg" class="photo-placeholder" hidden><span>📦</span>No image yet</div>
     <div class="row img-actions">
       <span id="img-actions-label" class="muted">Replace image</span>
-      <button id="img-camera" class="btn-sm" type="button">📷 Camera</button>
-      <button id="img-pick" class="btn-sm" type="button" hidden>🖼 Choose</button>
+      <button id="img-photo" class="btn-sm" type="button" aria-label="Add photo">📷</button>
     </div>
 
     <div class="row container-row">

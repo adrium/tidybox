@@ -1,14 +1,15 @@
 // Full-screen sheet for choosing an item's container.
 //
-//   const result = await pickContainer({ store, currentId, excludeId, displayName, imageEl });
+//   const result = await pickContainer({ store, currentId, excludeId | excludeIds, displayName, imageEl, allowNone });
 //   imageEl(item, className) → element showing the item's image or a placeholder
 //   result === undefined      → cancelled, change nothing
 //   result === null           → "No container"
 //   result === { id, created }→ chosen (created: true if made here from a name)
 //
 // Any item can be a container. Recently chosen containers come first, then
-// those already holding items, then newest. `excludeId` hides that item and
-// everything inside it (an item can't go into itself).
+// those already holding items, then newest. `excludeId`/`excludeIds` hide
+// those items and everything inside them (an item can't go into itself).
+// allowNone: false hides the "No container" row.
 
 const RECENT_KEY = 'tidybox.recentContainers';
 
@@ -26,17 +27,18 @@ const el = (tag, props = {}, ...children) => {
   return e;
 };
 
-export async function pickContainer({ store, currentId = null, excludeId = null, displayName, imageEl }) {
+export async function pickContainer({ store, currentId = null, excludeId = null, excludeIds = [], displayName, imageEl, allowNone = true }) {
   const all = await store.listItems();
 
   // hide excludeId and its descendants
   const hidden = new Set();
-  if (excludeId) {
+  const excluded = [...excludeIds, ...(excludeId ? [excludeId] : [])];
+  if (excluded.length) {
     const children = new Map();
     for (const it of all) if (it.containerId) {
       (children.get(it.containerId) ?? children.set(it.containerId, []).get(it.containerId)).push(it.id);
     }
-    const stack = [excludeId];
+    const stack = [...excluded];
     while (stack.length) {
       const id = stack.pop();
       if (hidden.has(id)) continue;
@@ -97,7 +99,7 @@ export async function pickContainer({ store, currentId = null, excludeId = null,
             el('small', { textContent: 'New container, name only; add a photo later' }))],
           () => create(search.value.trim()), 'create'));
       }
-      if (currentId && !q) {
+      if (allowNone && currentId && !q) {
         rows.push(row([el('span', { className: 'picker-thumb none', textContent: '∅' }),
           el('span', { className: 'picker-text' }, el('strong', { textContent: 'No container' }))],
           () => close(null)));
