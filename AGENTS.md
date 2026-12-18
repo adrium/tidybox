@@ -95,7 +95,7 @@ contents is a container). Bulk: `deleteItems` skips non-empty containers;
   Also used in "replace image" mode (one optional area, saves directly).
 - `#/new/details` step 2: one card per rectangle (preview, name, container, tags);
   "All in …" sets every container. Save stores all.
-- `#/item/<id>` item: name, image (replace), container, tags, contents, delete.
+- `#/item/<id>` item: name, image (replace), container, tags, contents (home grid tiles, each showing its own name), delete.
 
 ## UI behaviour worth knowing
 

@@ -164,13 +164,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .mini-thumb.placeholder { font-size: 1.1rem; }
 .contents { padding: 16px 14px 0; }
 .contents h2 { font-size: 1rem; margin: 0 0 8px; }
-#contents-list { list-style: none; margin: 0; padding: 0; }
-.content-row {
-  width: 100%; display: flex; align-items: center; gap: 10px; padding: 6px 0;
-  border: 0; border-bottom: 1px solid var(--chip); background: none; text-align: left;
-}
-.content-text { display: flex; flex-direction: column; min-width: 0; }
-.content-text > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#contents-list { margin: 0; padding: 0; } /* a .grid; the section already has the side padding */
 
 /* container button (details list) */
 .container-btn {

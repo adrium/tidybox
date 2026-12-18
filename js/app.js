@@ -139,7 +139,7 @@ async function showHome() {
 
   gridItems = all;
   homeHasItems = all.length > 0;
-  $('#grid').replaceChildren(...gridItems.map(tile));
+  $('#grid').replaceChildren(...gridItems.map(it => tile(it)));
   applySearch();
   $('#view-gallery').hidden = false;
 }
@@ -167,14 +167,16 @@ function applySearch() {
     : 'Nothing saved yet. Take a photo, then mark the items you want to keep.';
 }
 
-function tile(item) {
+// One grid tile, on home and in an item's contents. ownName: always show the
+// item's own name on top (contents: they're all in the container on screen).
+function tile(item, ownName = false) {
   const name = displayName(item);
-  const li = el('li', { title: name, onclick: () => (selecting ? toggleSelected(item.id, li) : go(itemHash(item.id))) });
+  const li = el('li', { title: name, onclick: () => (selecting && !ownName ? toggleSelected(item.id, li) : go(itemHash(item.id))) });
   li.dataset.id = item.id;
-  li.classList.toggle('selected', selected.has(item.id));
+  li.classList.toggle('selected', !ownName && selected.has(item.id));
   // top line: the container's name if the item is inside one, otherwise its own name
   // (tiles without image already show the name in the middle)
-  if (item.containerId) {
+  if (item.containerId && !ownName) {
     li.append(el('div', { className: 'tile-top in-container', textContent: homeNames.get(item.containerId) ?? '' }));
   } else if (item.hasImage) {
     li.append(el('div', { className: 'tile-top', textContent: name }));
@@ -624,13 +626,7 @@ async function showItem(item) {
   if (current !== item) return;
   $('#contents').hidden = !contents.length;
   $('#contents-title').textContent = `Contains ${contents.length} item${contents.length === 1 ? '' : 's'}`;
-  $('#contents-list').replaceChildren(...contents.map(c =>
-    el('li', {}, el('button', { type: 'button', className: 'content-row', onclick: () => go(itemHash(c.id)) },
-      thumbEl(c, 'mini-thumb'),
-      el('span', { className: 'content-text' },
-        el('span', { textContent: displayName(c) }),
-        el('small', { className: 'muted', textContent: [c.itemCount ? `${c.itemCount} inside` : '', c.labels.join(', ')].filter(Boolean).join(' · ') })),
-      el('span', { className: 'chev', textContent: '›' })))));
+  $('#contents-list').replaceChildren(...contents.map(c => tile(c, true))); // same tiles as on home
 
   $('#view-photo').hidden = false;
 }
