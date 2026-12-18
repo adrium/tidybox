@@ -2,9 +2,11 @@
    keep the same on-screen size when the user zooms in. */
 .re-stage {
   --z: 1;
-  --pad: 48px;               /* room for the × button outside any rectangle */
+  --pad: 56px;               /* room for handles and × outside any rectangle */
   --slop: calc(14px / var(--z));   /* grab distance around edges */
   --hit: calc(40px / var(--z));    /* touch target of corners */
+  --off: calc(32px / var(--z));    /* handles and × sit this far outside the frame,
+                                      so the finger doesn't cover the area */
   --accent-re: #3b82f6;
   display: flex; justify-content: center;
   padding: var(--pad);
@@ -32,18 +34,23 @@
 }
 .re-box > [data-role] { position: absolute; pointer-events: auto; }
 
-.re-edge { cursor: move; }
+.re-edge { cursor: pointer; }
 .re-edge.t { left: calc(-1 * var(--slop)); right: calc(-1 * var(--slop)); top: calc(-1 * var(--slop)); height: calc(2 * var(--slop)); }
 .re-edge.b { left: calc(-1 * var(--slop)); right: calc(-1 * var(--slop)); bottom: calc(-1 * var(--slop)); height: calc(2 * var(--slop)); }
 .re-edge.l { top: calc(-1 * var(--slop)); bottom: calc(-1 * var(--slop)); left: calc(-1 * var(--slop)); width: calc(2 * var(--slop)); }
 .re-edge.r { top: calc(-1 * var(--slop)); bottom: calc(-1 * var(--slop)); right: calc(-1 * var(--slop)); width: calc(2 * var(--slop)); }
 
-.re-corner, .re-close { display: none; }
-.re-box.sel .re-corner, .re-box.sel .re-close { display: block; }
+.re-corner, .re-close, .re-move { display: none; }
+.re-box.sel .re-corner, .re-box.sel .re-close, .re-box.sel .re-move { display: block; }
 
 .re-corner {
   width: var(--hit); height: var(--hit);
   margin: calc(var(--hit) / -2);
+}
+.re-corner::before {           /* thin line from the handle to its corner */
+  content: ""; position: absolute; left: 50%; top: 50%;
+  width: calc(var(--off) * 1.4142); height: calc(2px / var(--z)); margin-top: calc(-1px / var(--z));
+  background: var(--accent-re); transform-origin: 0 50%;
 }
 .re-corner::after {
   content: ""; position: absolute; left: 50%; top: 50%;
@@ -52,15 +59,19 @@
   background: #fff; border: calc(2px / var(--z)) solid var(--accent-re); border-radius: 50%;
   box-sizing: border-box;
 }
-.re-corner.nw { left: 0; top: 0; cursor: nwse-resize; }
-.re-corner.se { left: 100%; top: 100%; cursor: nwse-resize; }
-.re-corner.ne { left: 100%; top: 0; cursor: nesw-resize; }
-.re-corner.sw { left: 0; top: 100%; cursor: nesw-resize; }
+.re-corner.nw { left: calc(-1 * var(--off)); top: calc(-1 * var(--off)); cursor: nwse-resize; }
+.re-corner.se { left: calc(100% + var(--off)); top: calc(100% + var(--off)); cursor: nwse-resize; }
+.re-corner.ne { left: calc(100% + var(--off)); top: calc(-1 * var(--off)); cursor: nesw-resize; }
+.re-corner.sw { left: calc(-1 * var(--off)); top: calc(100% + var(--off)); cursor: nesw-resize; }
+.re-corner.nw::before { transform: rotate(45deg); }
+.re-corner.ne::before { transform: rotate(135deg); }
+.re-corner.se::before { transform: rotate(-135deg); }
+.re-corner.sw::before { transform: rotate(-45deg); }
 
-/* Outside the top-right corner, clear of the corner's touch target.
-   Reaches 46px out, which the stage padding (--pad) always leaves room for. */
+/* Above the middle of the top edge, as far out as the handles. */
 .re-close {
-  left: calc(100% + 18px / var(--z)); top: calc(-46px / var(--z));
+  left: 50%; top: calc(-1 * var(--off));
+  margin: calc(-14px / var(--z)) 0 0 calc(-14px / var(--z));
   width: calc(28px / var(--z)); height: calc(28px / var(--z));
   padding: 0; border: 0; border-radius: 50%;
   background: #dc2626; color: #fff;
@@ -68,12 +79,21 @@
   box-shadow: 0 1px 4px rgba(0, 0, 0, .4); cursor: pointer;
 }
 
-.re-tag {
-  position: absolute; left: calc(-2px / var(--z)); bottom: 100%;
-  margin-bottom: calc(3px / var(--z));
-  max-width: max(100%, calc(160px / var(--z)));
+/* Below the middle of the bottom edge, mirroring the ×. */
+.re-move {
+  left: 50%; top: calc(100% + var(--off));
+  margin: calc(-14px / var(--z)) 0 0 calc(-14px / var(--z));
+  width: calc(28px / var(--z)); height: calc(28px / var(--z));
+  border-radius: 50%; background: var(--accent-re); color: #fff; text-align: center;
+  font-size: calc(18px / var(--z)); line-height: calc(28px / var(--z));
+  box-shadow: 0 1px 4px rgba(0, 0, 0, .4); cursor: move;
+}
+
+.re-tag {                         /* inside the top-left corner, clear of the handles */
+  position: absolute; left: 0; top: 0;
+  max-width: 100%;
   padding: calc(1px / var(--z)) calc(6px / var(--z));
-  background: rgba(0, 0, 0, .6); color: #fff; border-radius: calc(4px / var(--z));
+  background: rgba(0, 0, 0, .6); color: #fff; border-radius: 0 0 calc(4px / var(--z)) 0;
   font: 600 calc(11px / var(--z))/1.5 system-ui, sans-serif;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   pointer-events: none;

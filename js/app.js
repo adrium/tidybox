@@ -36,6 +36,7 @@ let pending = null;
 const SPECIAL = {
   ':containers': { label: 'Containers', test: it => it.itemCount > 0 },
   ':items': { label: 'Items', test: it => it.itemCount === 0 },
+  ':orphaned': { label: 'Orphaned', test: it => !it.containerId && it.itemCount === 0 }, // loose items, not containers
   ':untagged': { label: 'Untagged', test: it => it.labels.length === 0 },
 };
 let filter = null;
@@ -122,23 +123,26 @@ async function route() {
 
 // ---------- home ----------
 
+let homeNames = new Map(); // item id → display name, for the container line on tiles
+
 async function showHome() {
-  const [items, labels] = await Promise.all([
-    store.listItems({ label: filter && !SPECIAL[filter] ? filter : undefined }),
-    store.allLabels(),
-  ]);
+  const [all, labels] = await Promise.all([store.listItems(), store.allLabels()]);
+  homeNames = new Map(all.map(it => [it.id, displayName(it)]));
+  const items = filter && !SPECIAL[filter] ? all.filter(it => it.labels.includes(filter)) : all;
   if (filter && !SPECIAL[filter] && !labels.some(l => l.name === filter)) filter = null;
   if (tagSort === 'alpha') labels.sort((a, b) => a.name.localeCompare(b.name));
   $('#btn-sort').textContent = tagSort === 'alpha' ? 'A–Z' : 'Count';
-  $('#btn-sort').hidden = labels.length < 2;
 
   $('#filters').replaceChildren(
     ...(items.length || filter ? [chipToggle('All', null), ...Object.entries(SPECIAL).map(([key, f]) => chipToggle(f.label, key))] : []),
-    ...labels.map(l => chipToggle(l.name, l.name, l.count)),
   );
+  $('#tag-filters').replaceChildren($('#btn-sort'), ...labels.map(l => chipToggle(l.name, l.name, l.count)));
+  $('#tag-filters').hidden = !labels.length;
 
   const special = SPECIAL[filter];
-  gridItems = items.filter(it => !special || special.test(it));
+  const inFilter = new Set(items.filter(it => !special || special.test(it)));
+  // selected items always stay on the grid, whatever the filter
+  gridItems = all.filter(it => inFilter.has(it) || (selecting && selected.has(it.id)));
   homeHasItems = items.length > 0 || !!filter;
   $('#grid').replaceChildren(...gridItems.map(tile));
   applySearch();
@@ -151,7 +155,8 @@ function applySearch() {
   const q = $('#search').value.trim().toLowerCase();
   const tiles = $('#grid').children;
   shownItems = gridItems.filter((it, i) => {
-    const match = !q || displayName(it).toLowerCase().includes(q) || it.labels.some(l => l.includes(q));
+    const match = !q || displayName(it).toLowerCase().includes(q) || it.labels.some(l => l.includes(q)) ||
+      (selecting && selected.has(it.id)); // selected items always stay visible
     tiles[i].hidden = !match;
     return match;
   });
@@ -167,6 +172,13 @@ function tile(item) {
   const li = el('li', { title: name, onclick: () => (selecting ? toggleSelected(item.id, li) : go(itemHash(item.id))) });
   li.dataset.id = item.id;
   li.classList.toggle('selected', selected.has(item.id));
+  // top line: the container's name if the item is inside one, otherwise its own name
+  // (tiles without image already show the name in the middle)
+  if (item.containerId) {
+    li.append(el('div', { className: 'tile-top in-container', textContent: homeNames.get(item.containerId) ?? '' }));
+  } else if (item.hasImage) {
+    li.append(el('div', { className: 'tile-top', textContent: name }));
+  }
   if (item.hasImage) {
     li.append(thumbEl(item, 'tile-img'));
     if (item.labels.length) li.append(el('div', { className: 'tags', textContent: item.labels.join(' · ') }));
@@ -175,7 +187,10 @@ function tile(item) {
     li.append(el('span', { className: 'ph-icon', textContent: '📦' }), el('span', { className: 'ph-name', textContent: name }));
     if (item.labels.length) li.append(el('div', { className: 'tags', textContent: item.labels.join(' · ') }));
   }
-  if (item.itemCount) li.append(el('span', { className: 'count-badge', title: `${item.itemCount} inside`, textContent: item.itemCount }));
+  if (item.itemCount) {
+    li.classList.add('has-badge');
+    li.append(el('span', { className: 'count-badge', title: `${item.itemCount} inside`, textContent: item.itemCount }));
+  }
   return li;
 }
 
@@ -201,8 +216,11 @@ function chipToggle(text, value, count) {
 function setSelecting(on) {
   selecting = on;
   selected.clear();
-  $('#view-gallery .bar:not(.select-bar)').hidden = on;
-  $('#select-bar').hidden = !on;
+  // same top row: the title shows the count, Select gives way to All/None and Cancel
+  $('#btn-select').hidden = on;
+  $('#select-all').hidden = !on;
+  $('#select-cancel').hidden = !on;
+  if (!on) $('#home-title').textContent = 'TidyBox';
   $('#select-actions').hidden = !on;
   $('#view-gallery .fabs').hidden = on;
   $('#view-gallery').classList.toggle('selecting', on);
@@ -222,10 +240,10 @@ function selectedItems() {
 
 function updateSelectionUi() {
   if (!selecting) return;
-  // forget ids no longer on screen (filtered out or deleted)
+  // forget ids of items that no longer exist (selected ones always stay on screen)
   for (const id of selected) if (!shownItems.some(it => it.id === id)) selected.delete(id);
   const sel = selectedItems();
-  $('#select-count').textContent = `${sel.length} selected`;
+  $('#home-title').textContent = sel.length; // just the number: leaves room for the search bar
   $('#select-all').textContent = sel.length && sel.length === shownItems.length ? 'None' : 'All';
   $('#sel-move').disabled = !sel.length;
   $('#sel-unpack').disabled = !sel.some(it => it.containerId);
@@ -233,7 +251,7 @@ function updateSelectionUi() {
 }
 
 $('#btn-select').onclick = () => setSelecting(true);
-$('#select-cancel').onclick = () => setSelecting(false);
+$('#select-cancel').onclick = () => { setSelecting(false); showHome(); }; // re-apply search and filters
 $('#select-all').onclick = () => {
   const all = selected.size !== shownItems.length;
   selected.clear();
@@ -359,14 +377,14 @@ function updateCropUi() {
     save.disabled = false;
     save.textContent = n ? 'Use area' : 'Use whole photo';
     $('#crop-hint').textContent = n
-      ? 'Drag corners to resize, an edge to move. × to use the whole photo.'
+      ? 'Drag corners to resize, ✥ below to move. × to use the whole photo.'
       : 'Optional: drag across the photo to use only a part of it.';
     return;
   }
   save.disabled = n === 0;
   save.textContent = n ? `Next (${n})` : 'Next';
   $('#crop-hint').textContent = n
-    ? 'Tap or drag a region’s edge to select or move it. Drag corners to resize.'
+    ? 'Tap a region’s edge to select it. Drag corners to resize, ✥ below to move.'
     : 'Drag across the photo to mark an item, then tap Next.';
 }
 
@@ -459,7 +477,7 @@ async function containerName(id) {
   return containerNames.get(id);
 }
 
-async function renderContainerButton(btn, id, prefix = 'In') {
+async function renderContainerButton(btn, id, prefix = 'In:') {
   const name = await containerName(id);
   btn.replaceChildren(
     el('span', { className: 'muted', textContent: `${prefix} ` }),
@@ -511,8 +529,8 @@ function renderContainers() {
   for (const d of detailRows) renderContainerButton(d.containerBtn, d.rect.containerId);
   const ids = new Set(detailRows.map(d => d.rect.containerId ?? null));
   const allBtn = $('#details-all-container');
-  if (ids.size === 1) renderContainerButton(allBtn, [...ids][0], 'All in');
-  else allBtn.replaceChildren(el('span', { className: 'muted', textContent: 'All in ' }), el('strong', { textContent: 'various' }), el('span', { className: 'chev', textContent: ' ›' }));
+  if (ids.size === 1) renderContainerButton(allBtn, [...ids][0], 'All in:');
+  else allBtn.replaceChildren(el('span', { className: 'muted', textContent: 'All in: ' }), el('strong', { textContent: 'various' }), el('span', { className: 'chev', textContent: ' ›' }));
 }
 
 async function chooseContainer(rects) {

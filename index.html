@@ -17,18 +17,20 @@
 <body>
   <!-- Gallery of saved crops -->
   <section id="view-gallery" class="view" hidden>
+    <div class="home-top"> <!-- everything above the grid stays pinned: search bar, filters -->
     <header class="bar">
-      <h1>TidyBox</h1>
+      <h1 id="home-title">TidyBox</h1> <!-- number of selected items in selection mode -->
       <input id="search" class="search" type="search" placeholder="Search" aria-label="Search names and tags" autocomplete="off" enterkeyhint="search">
-      <button id="btn-sort" class="sort-toggle" type="button" title="Change tag order"></button>
       <button id="btn-select" class="sort-toggle" type="button">Select</button>
+      <button id="select-all" class="sort-toggle" type="button" hidden>All</button>
+      <button id="select-cancel" class="sort-toggle" type="button" hidden>Cancel</button>
     </header>
-    <header id="select-bar" class="bar select-bar" hidden>
-      <button id="select-cancel" class="icon" type="button" aria-label="End selection">✕</button>
-      <h1 id="select-count">0 selected</h1>
-      <button id="select-all" class="sort-toggle" type="button">All</button>
-    </header>
-    <nav id="filters" class="chips scroll" aria-label="Filter by tag"></nav>
+    <nav id="filters" class="chips scroll" aria-label="Filters"></nav>
+    <nav id="tag-filters" class="chips scroll" aria-label="Filter by tag">
+      <!-- first in the tag row (kept when the row is rebuilt): order of the tags -->
+      <button id="btn-sort" class="chip special" type="button" title="Change tag order"></button>
+    </nav>
+    </div>
     <p id="empty" class="empty" hidden>Nothing saved yet. Take a photo, then mark the items you want to keep.</p>
     <ul id="grid" class="grid"></ul>
     <div class="fabs">
@@ -86,7 +88,7 @@
     </div>
 
     <div class="row container-row">
-      <span class="muted">In</span>
+      <span class="muted">In:</span>
       <button id="container-link" class="container-link" type="button"></button>
       <button id="container-change" class="btn-sm" type="button">Change</button>
     </div>

@@ -76,10 +76,20 @@ contents is a container). Bulk: `deleteItems` skips non-empty containers;
 
 ## Screens and routes (hash routing keeps the Android back button working)
 
-- `#/` home: search (names + tags), filters (All, Containers, Items, Untagged,
-  tags), tag order Count/A–Z, selection mode (Move…, Unpack, Delete).
+- `#/` home (everything above the grid stays pinned while scrolling): search (names + tags), filters (row 1: All, Containers, Items,
+  Orphaned = in no container and not a container itself, Untagged; row 2: the tag order toggle Count/A–Z (bold), then the tags),
+  selection mode (Move…, Unpack, Delete; the top row then reads: number selected,
+  search, All/None, Cancel; selected items stay visible whatever the search
+  or filter until the selection ends). Each tile shows its tags at the
+  bottom and at the top its container's name ("in: …", amber #fbbf24 like the
+  icon's label), or its own name if it isn't in a container. Count badges use
+  the icon's teal #0f766e.
 - `#/new` step 1: draw rectangles on the captured photo. Rectangles are
-  selected/moved via their edges (inside is click-through), resized via corners.
+  selected by tapping their edges (inside is click-through; dragging an edge
+  does nothing), resized via corner handles that sit diagonally outside the
+  corners (so the finger doesn't cover the area; dragging moves the corner by
+  the pointer's movement), moved via ✥ below the middle of the bottom edge,
+  removed via × above the middle of the top edge.
   Also used in "replace image" mode (one optional area, saves directly).
 - `#/new/details` step 2: one card per rectangle (preview, name, container, tags);
   "All in …" sets every container. Save stores all.

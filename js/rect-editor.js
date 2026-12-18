@@ -3,9 +3,11 @@
 //
 // Interaction (mouse, pen and touch through Pointer Events):
 //   drag on the image          draw a new rectangle (corner to corner)
-//   tap/drag near an edge      select it / move it (works for overlapping ones)
-//   drag a corner (selected)   resize; dragging past the opposite corner flips
-//   × outside top-right        remove
+//   tap near an edge           select it (works for overlapping ones)
+//   drag a corner handle       resize (handles sit diagonally outside the
+//     (selected)               corners); dragging past the opposite corner flips
+//   × above the top edge       remove
+//   ✥ below the bottom edge    move
 //   tap on empty image area    deselect
 // Two-finger gestures are left to the browser (pinch-zoom); a gesture that
 // turns into a pinch is cancelled and undone.
@@ -150,12 +152,11 @@ export class RectEditor {
     return this.#W / this.#img.getBoundingClientRect().width;
   }
 
-  #toImg(e) {
+  /** Pointer position in image px; `free` = not clamped to the image (handles lie outside it). */
+  #toImg(e, free = false) {
     const r = this.#img.getBoundingClientRect();
-    return {
-      x: clamp((e.clientX - r.left) * this.#W / r.width, 0, this.#W),
-      y: clamp((e.clientY - r.top) * this.#H / r.height, 0, this.#H),
-    };
+    const x = (e.clientX - r.left) * this.#W / r.width, y = (e.clientY - r.top) * this.#H / r.height;
+    return free ? { x, y } : { x: clamp(x, 0, this.#W), y: clamp(y, 0, this.#H) };
   }
 
   static #span(a, b) {
@@ -178,7 +179,7 @@ export class RectEditor {
       pointerId: e.pointerId, pointerType: e.pointerType, role, rect,
       corner: handle?.dataset.corner,
       orig: rect ? { ...rect } : null,
-      start: this.#toImg(e), cx: e.clientX, cy: e.clientY, moved: false,
+      start: this.#toImg(e), startFree: this.#toImg(e, true), cx: e.clientX, cy: e.clientY, moved: false,
     };
     if (rect) this.select(rect.id, { pointerType: e.pointerType });
   }
@@ -186,12 +187,14 @@ export class RectEditor {
   #move(e) {
     const d = this.#drag;
     if (!d || e.pointerId !== d.pointerId) return;
+    if (d.role === 'edge') return; // edges only select; moving is done with the move handle
     if (!d.moved) {
       if (Math.hypot(e.clientX - d.cx, e.clientY - d.cy) < DRAG_START) return;
       d.moved = true;
       this.#stage.classList.add('re-dragging');
     }
     const p = this.#toImg(e);
+    const dx = this.#toImg(e, true).x - d.startFree.x, dy = this.#toImg(e, true).y - d.startFree.y;
 
     if (d.role === 'draw') {
       if (!d.rect) {
@@ -200,17 +203,21 @@ export class RectEditor {
         this.select(d.rect.id, { created: true, pointerType: d.pointerType });
       }
       Object.assign(d.rect, RectEditor.#span(d.start, p));
-    } else if (d.role === 'edge') {
+    } else if (d.role === 'move') {
       const o = d.orig;
-      d.rect.x = clamp(o.x + p.x - d.start.x, 0, this.#W - o.w);
-      d.rect.y = clamp(o.y + p.y - d.start.y, 0, this.#H - o.h);
+      d.rect.x = clamp(o.x + dx, 0, this.#W - o.w);
+      d.rect.y = clamp(o.y + dy, 0, this.#H - o.h);
     } else if (d.role === 'corner') {
+      // The handle sits outside the corner: move the corner by the pointer's
+      // movement instead of putting it under the pointer.
       const o = d.orig;
-      const fixed = {
-        x: d.corner.includes('w') ? o.x + o.w : o.x,
-        y: d.corner.includes('n') ? o.y + o.h : o.y,
+      const w = d.corner.includes('w'), n = d.corner.includes('n');
+      const fixed = { x: w ? o.x + o.w : o.x, y: n ? o.y + o.h : o.y };
+      const moved = {
+        x: clamp((w ? o.x : o.x + o.w) + dx, 0, this.#W),
+        y: clamp((n ? o.y : o.y + o.h) + dy, 0, this.#H),
       };
-      Object.assign(d.rect, RectEditor.#span(fixed, p));
+      Object.assign(d.rect, RectEditor.#span(fixed, moved));
     }
     this.#render();
   }
@@ -284,6 +291,7 @@ export class RectEditor {
       <div class="re-edge r" data-role="edge"></div>
       <div class="re-tag"></div>
       <button type="button" class="re-close" data-role="close" aria-label="Remove rectangle">×</button>
+      <div class="re-move" data-role="move" title="Move">✥</div>
       <div class="re-corner nw" data-role="corner" data-corner="nw"></div>
       <div class="re-corner ne" data-role="corner" data-corner="ne"></div>
       <div class="re-corner sw" data-role="corner" data-corner="sw"></div>
