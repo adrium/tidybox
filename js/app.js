@@ -44,7 +44,7 @@ let filter = null;
 // Home selection mode
 let selecting = false;
 const selected = new Set();   // item ids
-let gridItems = [];           // items on the home grid (filter applied; search only hides tiles)
+let gridItems = [];           // all items, one tile each; filter and search only hide tiles
 let shownItems = [];          // the visible ones among them
 let homeHasItems = false;     // for the empty-grid message
 
@@ -128,41 +128,41 @@ let homeNames = new Map(); // item id → display name, for the container line o
 async function showHome() {
   const [all, labels] = await Promise.all([store.listItems(), store.allLabels()]);
   homeNames = new Map(all.map(it => [it.id, displayName(it)]));
-  const items = filter && !SPECIAL[filter] ? all.filter(it => it.labels.includes(filter)) : all;
   if (filter && !SPECIAL[filter] && !labels.some(l => l.name === filter)) filter = null;
-  if (tagSort === 'alpha') labels.sort((a, b) => a.name.localeCompare(b.name));
-  $('#btn-sort').textContent = tagSort === 'alpha' ? 'A–Z' : 'Count';
 
   $('#filters').replaceChildren(
-    ...(items.length || filter ? [chipToggle('All', null), ...Object.entries(SPECIAL).map(([key, f]) => chipToggle(f.label, key))] : []),
+    ...(all.length ? [chipToggle('All', null), ...Object.entries(SPECIAL).map(([key, f]) => chipToggle(f.label, key))] : []),
   );
   $('#tag-filters').replaceChildren($('#btn-sort'), ...labels.map(l => chipToggle(l.name, l.name, l.count)));
   $('#tag-filters').hidden = !labels.length;
+  sortTagChips();
 
-  const special = SPECIAL[filter];
-  const inFilter = new Set(items.filter(it => !special || special.test(it)));
-  // selected items always stay on the grid, whatever the filter
-  gridItems = all.filter(it => inFilter.has(it) || (selecting && selected.has(it.id)));
-  homeHasItems = items.length > 0 || !!filter;
+  gridItems = all;
+  homeHasItems = all.length > 0;
   $('#grid').replaceChildren(...gridItems.map(tile));
   applySearch();
   $('#view-gallery').hidden = false;
 }
 
-// Search only hides and shows the tiles already on the grid: no database
-// reads and no new images, so nothing reloads (or flickers) while typing.
+// Filters and search only hide and show the tiles already on the grid: no
+// database reads and no new images, so nothing reloads (or flickers).
 function applySearch() {
   const q = $('#search').value.trim().toLowerCase();
+  const special = SPECIAL[filter];
+  for (const b of document.querySelectorAll('#filters .chip, #tag-filters .chip[data-f]')) {
+    b.setAttribute('aria-pressed', String(b.dataset.f === (filter ?? '')));
+  }
   const tiles = $('#grid').children;
   shownItems = gridItems.filter((it, i) => {
-    const match = !q || displayName(it).toLowerCase().includes(q) || it.labels.some(l => l.includes(q)) ||
+    const inFilter = !filter || (special ? special.test(it) : it.labels.includes(filter));
+    const match = (inFilter && (!q || displayName(it).toLowerCase().includes(q) || it.labels.some(l => l.includes(q)))) ||
       (selecting && selected.has(it.id)); // selected items always stay visible
     tiles[i].hidden = !match;
     return match;
   });
   updateSelectionUi();
   $('#empty').hidden = shownItems.length > 0;
-  $('#empty').textContent = homeHasItems || q
+  $('#empty').textContent = homeHasItems
     ? 'Nothing matches.'
     : 'Nothing saved yet. Take a photo, then mark the items you want to keep.';
 }
@@ -197,17 +197,28 @@ function tile(item) {
 $('#btn-sort').onclick = () => {
   tagSort = tagSort === 'alpha' ? 'count' : 'alpha';
   try { localStorage.setItem('tidybox.tagSort', tagSort); } catch { /* ignore */ }
-  showHome();
+  sortTagChips(); // reorders the chips only; the grid stays as it is
 };
 
 $('#search').oninput = applySearch;
 
+// Tag chips arrive sorted by count; A–Z reorders them in place.
+function sortTagChips() {
+  const chips = [...$('#tag-filters').querySelectorAll('.chip[data-f]')];
+  const n = b => +(b.dataset.n || 0);
+  chips.sort(tagSort === 'alpha' ? (a, b) => a.dataset.f.localeCompare(b.dataset.f) : (a, b) => n(b) - n(a));
+  $('#tag-filters').append(...chips);
+  $('#btn-sort').textContent = tagSort === 'alpha' ? 'A–Z' : 'Count';
+}
+
 function chipToggle(text, value, count) {
   const b = el('button', { className: 'chip', type: 'button', textContent: text });
   if (count) b.append(el('span', { className: 'n', textContent: count }));
+  if (count) b.dataset.n = count;
   if (value === null || SPECIAL[value]) b.classList.add('special');
+  b.dataset.f = value ?? '';
   b.setAttribute('aria-pressed', String(filter === value));
-  b.onclick = () => { filter = value; showHome(); };
+  b.onclick = () => { filter = value; applySearch(); };
   return b;
 }
 

@@ -86,7 +86,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .selecting .grid .tile-top { padding-left: 34px; }
 .empty { text-align: center; color: var(--muted); padding: 48px 24px; }
 
-.fabs { position: fixed; right: 18px; bottom: calc(18px + env(safe-area-inset-bottom)); display: flex; align-items: center; gap: 12px; }
+.fabs { position: fixed; z-index: 3; right: 18px; bottom: calc(18px + env(safe-area-inset-bottom)); display: flex; align-items: center; gap: 12px; }
 .fab {
   width: 64px; height: 64px; border-radius: 50%; border: 0; font-size: 1.7rem;
   background: var(--accent); color: #fff; box-shadow: 0 4px 14px rgba(0,0,0,.25);
