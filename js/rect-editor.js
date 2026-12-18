@@ -15,9 +15,8 @@
 // Usage:
 //   const ed = new RectEditor(stageElement);
 //   await ed.load(blob);
-//   ed.onSelect = (rect | null, { created, pointerType }) => …
 //   ed.onChange = rects => …
-//   ed.setLabels(id, labels); ed.remove(id); ed.select(id)
+//   ed.setLabels(id, labels); ed.remove(id)
 //   const { blob, width, height } = await ed.crop(rect, { quality: 0.8, maxSize: 800 });
 
 const MIN_SIZE = 12;   // smallest rectangle, in screen px
@@ -30,7 +29,6 @@ export class RectEditor {
   rects = [];
   selectedId = null;
   onChange = () => {};
-  onSelect = () => {};
 
   #stage; #frame; #img; #layer; #url = null; #blob = null;
   #els = new Map();
@@ -81,13 +79,10 @@ export class RectEditor {
     this.#img.removeAttribute('src');
   }
 
-  get selected() { return this.rects.find(r => r.id === this.selectedId) || null; }
-
-  select(id, info = {}) {
+  select(id) {
     if (id === this.selectedId) return;
     this.selectedId = id;
     this.#render();
-    this.onSelect(this.selected, info);
   }
 
   setLabels(id, labels) {
@@ -176,12 +171,12 @@ export class RectEditor {
     e.preventDefault();
     this.#stage.setPointerCapture(e.pointerId);
     this.#drag = {
-      pointerId: e.pointerId, pointerType: e.pointerType, role, rect,
+      pointerId: e.pointerId, role, rect,
       corner: handle?.dataset.corner,
       orig: rect ? { ...rect } : null,
       start: this.#toImg(e), startFree: this.#toImg(e, true), cx: e.clientX, cy: e.clientY, moved: false,
     };
-    if (rect) this.select(rect.id, { pointerType: e.pointerType });
+    if (rect) this.select(rect.id);
   }
 
   #move(e) {
@@ -200,7 +195,7 @@ export class RectEditor {
       if (!d.rect) {
         d.rect = { id: `r${++seq}`, x: d.start.x, y: d.start.y, w: 0, h: 0, labels: [] };
         this.rects.push(d.rect);
-        this.select(d.rect.id, { created: true, pointerType: d.pointerType });
+        this.select(d.rect.id);
       }
       Object.assign(d.rect, RectEditor.#span(d.start, p));
     } else if (d.role === 'move') {

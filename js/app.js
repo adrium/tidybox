@@ -46,7 +46,6 @@ let selecting = false;
 const selected = new Set();   // item ids
 let gridItems = [];           // all items, one tile each; filter and search only hide tiles
 let shownItems = [];          // the visible ones among them
-let homeHasItems = false;     // for the empty-grid message
 
 // Tag order on the home screen: 'count' (most used first) or 'alpha'. Remembered per device.
 let tagSort = 'count';
@@ -138,7 +137,6 @@ async function showHome() {
   sortTagChips();
 
   gridItems = all;
-  homeHasItems = all.length > 0;
   $('#grid').replaceChildren(...gridItems.map(it => tile(it)));
   applySearch();
   $('#view-gallery').hidden = false;
@@ -162,7 +160,7 @@ function applySearch() {
   });
   updateSelectionUi();
   $('#empty').hidden = shownItems.length > 0;
-  $('#empty').textContent = homeHasItems
+  $('#empty').textContent = gridItems.length
     ? 'Nothing matches.'
     : 'Nothing saved yet. Take a photo, then mark the items you want to keep.';
 }
@@ -639,7 +637,7 @@ async function reloadItem() {
 
 $('#container-change').onclick = async () => {
   const item = current;
-  const result = await pickContainer({ store, currentId: item.containerId, excludeId: item.id, displayName, imageEl: thumbEl });
+  const result = await pickContainer({ store, currentId: item.containerId, excludeIds: [item.id], displayName, imageEl: thumbEl });
   if (result === undefined) return;
   setBusy('Moving…');
   try {

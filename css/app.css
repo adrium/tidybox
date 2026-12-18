@@ -81,7 +81,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 }
 /* container name instead of the item's own: prefixed with "In:" */
 .grid .tile-top.in-container::before { content: "In: "; opacity: .8; }
-.grid li.no-image .tile-top { color: var(--muted); background: none; }
+.grid li.no-image .tile-top { color: var(--muted); }
 .grid li.has-badge .tile-top { padding-right: 34px; }
 .selecting .grid .tile-top { padding-left: 34px; }
 .empty { text-align: center; color: var(--muted); padding: 48px 24px; }
@@ -129,7 +129,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 }
 .grid .ph-icon { font-size: 1.8rem; opacity: .55; }
 .grid .ph-name { font-size: .8rem; font-weight: 600; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
-.grid li.no-image .tags { color: var(--muted); background: none; text-align: center; }
+.grid li.no-image .tags { color: var(--muted); text-align: center; }
 .count-badge {
   position: absolute; top: 5px; right: 5px; z-index: 2; min-width: 22px; height: 22px; padding: 0 6px;
   border-radius: 11px; background: var(--accent-primary); color: #fff; font-size: .75rem; font-weight: 700;
