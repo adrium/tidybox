@@ -12,7 +12,7 @@
     // ?v=VERSION, so a browser can never mix files of two versions.
     // Bump VERSION whenever any file under css/ or js/ changes.
     (() => {
-      const VERSION = '14';
+      const VERSION = '15';
       const modules = ['app.js', 'store/index.js', 'store/idb-store.js', 'image.js',
         'rect-editor.js', 'label-input.js', 'container-picker.js', 'dialog.js'];
       // An import map rewrites the imports inside the modules as well.
@@ -57,6 +57,8 @@
     <!-- No `capture` attribute: phones then offer a menu with camera *and*
          photo library (iOS and Android alike); desktop opens a file picker. -->
     <input id="in-photo" type="file" accept="image/*" hidden>
+    <!-- used only inside the Android app, where #in-photo can't open the camera -->
+    <input id="in-camera" type="file" accept="image/*" capture="environment" hidden>
   </section>
 
   <!-- Mark regions on a fresh photo; only the regions are saved -->

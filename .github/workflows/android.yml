@@ -1,0 +1,79 @@
+# Builds an installable (debug-signed) Android APK with Capacitor.
+# Nothing Android-related is needed locally; build/android/ is generated here
+# from the app (index.html, css/, js/ in the project root) and the Capacitor
+# setup in build/.
+#
+# Run it: GitHub → Actions → "Android APK" → Run workflow.
+# The APK is attached to the run as the artifact "tidybox-apk".
+# To build on every push as well, add under `on:`
+#   push:
+#     branches: [main]
+name: Android APK
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: build
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24          # Capacitor 9 CLI requires Node >= 24
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21          # Capacitor 9 compiles with Java 21
+
+      - uses: android-actions/setup-android@v3   # Android SDK + accepted licenses
+        with:
+          # The default ('tools platform-tools') fails: Google no longer serves 'tools'.
+          # Gradle downloads the SDK platform and build tools it needs by itself.
+          packages: platform-tools
+
+      - name: Install Capacitor
+        run: npm install --no-audit --no-fund
+
+      - name: Generate the Android project
+        run: |
+          # Capacitor packs one folder; the project root can't be it (it holds build/ itself)
+          mkdir -p www && cp -r ../index.html ../css ../js www/
+          npx cap add android
+          npx cap sync android
+
+      # With the signing secrets set (ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD,
+      # ANDROID_KEY_ALIAS): a release APK signed with your key, so new builds install
+      # as updates and keep the app's data. Without them: a debug APK (new key per run).
+      - name: Build APK
+        working-directory: build/android
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
+            ./gradlew assembleRelease --no-daemon \
+              -Pandroid.injected.signing.store.file="$RUNNER_TEMP/release.jks" \
+              -Pandroid.injected.signing.store.password="$KEYSTORE_PASSWORD" \
+              -Pandroid.injected.signing.key.alias="$KEY_ALIAS" \
+              -Pandroid.injected.signing.key.password="$KEYSTORE_PASSWORD"
+            cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/tidybox.apk"
+            rm "$RUNNER_TEMP/release.jks"
+          else
+            echo "::warning::No signing key configured, building a debug APK"
+            ./gradlew assembleDebug --no-daemon
+            cp app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/tidybox.apk"
+          fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tidybox-apk
+          path: ${{ runner.temp }}/tidybox.apk
+          if-no-files-found: error

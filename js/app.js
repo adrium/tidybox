@@ -282,22 +282,33 @@ async function selectionAction(busyText, run) {
 }
 
 // ---------- capture ----------
-// One hidden file input serves "new photo" (home) and "replace image" (item).
-// It has no `capture` attribute, so phones offer camera and photo library.
+// Hidden file inputs serve "new photo" (home) and "replace image" (item).
+// In browsers, #in-photo (no `capture`) makes phones offer camera *and* photo
+// library. Inside the Capacitor Android app that input opens only the library,
+// so there the 📷 button asks first and uses #in-camera (with `capture`) for photos.
 
 let captureFor = null; // null = new items, otherwise the item id whose image is replaced
 
-function capture(itemId = null) {
+const IN_APP = !!window.Capacitor?.isNativePlatform?.(); // set by Capacitor's bridge in the app
+
+async function capture(itemId = null) {
   captureFor = itemId;
-  $('#in-photo').click();
+  if (!IN_APP) return $('#in-photo').click();
+  const source = await showDialog({
+    title: 'Add photo',
+    actions: [{ label: '📷 Take photo', value: 'camera' }, { label: '🖼 Choose from library', value: 'library' }],
+  });
+  if (source) $(source === 'camera' ? '#in-camera' : '#in-photo').click();
 }
-$('#in-photo').onchange = e => {
-  const file = e.target.files?.[0];
-  e.target.value = ''; // allow choosing the same file again
-  if (!file) return;
-  pending = captureFor ? { file, mode: 'replace', itemId: captureFor } : { file, mode: 'new' };
-  go('#/new');
-};
+for (const input of ['#in-photo', '#in-camera']) {
+  $(input).onchange = e => {
+    const file = e.target.files?.[0];
+    e.target.value = ''; // allow choosing the same file again
+    if (!file) return;
+    pending = captureFor ? { file, mode: 'replace', itemId: captureFor } : { file, mode: 'new' };
+    go('#/new');
+  };
+}
 $('#btn-photo').onclick = () => capture();
 
 // ---------- crop screen (step 1: draw rectangles) ----------

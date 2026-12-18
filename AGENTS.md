@@ -1,0 +1,118 @@
+# TidyBox: notes for AI agents
+
+TidyBox is an offline, local-only app: take a photo, mark items on it with
+rectangles, store each item as a cropped image with name, tags and an optional
+container (box, shelf, room…). Main target: Android (Capacitor app); it also
+runs in desktop and phone browsers, including iOS Safari, and is served as is
+by GitHub Pages from the repository root.
+
+## Constraints (from the project owner)
+
+- **Vanilla JS, ES modules, no build step, no dependencies** in the app. It
+  must run by serving the project root with any static server (GitHub Pages
+  included, i.e. under a sub-path like `/<repo>/`: keep all URLs relative).
+- **Keep code overhead minimal.** Prefer the smallest change that does the job.
+- **Mobile first, compact UI, no layout jumps** (e.g. focusing a field must
+  not move things; nothing may shift under a finger between press and release).
+- **Data stays on the device.** No network access.
+- When asked to *suggest* or *not implement yet*, only propose. Items the owner
+  wants for later go into a backlog list they keep themselves.
+
+## Layout
+
+    index.html                all screens + versioned loader (see below)
+    css/app.css, css/rect-editor.css
+    js/app.js                 routing, screens, actions
+    js/rect-editor.js         rectangle drawing/editing on a photo; crop + preview
+    js/label-input.js         tag field (chips + input) with suggestions
+    js/container-picker.js    full-screen container chooser
+    js/dialog.js              modal choice dialog (showDialog)
+    js/image.js               UrlPool (object URLs), LazyImages (list images)
+    js/store/index.js         storage interface (documented there)
+    js/store/idb-store.js     IndexedDB implementation
+    build/                    Capacitor setup only: package.json, capacitor.config.json
+                              (webDir www = build/www/, filled by the workflow)
+    .github/workflows/android.yml   builds the APK (must stay in .github/workflows)
+    AGENTS.md                 this file
+
+The app files must stay in the root (GitHub Pages). Capacitor can't pack the
+root itself (it contains build/), so the workflow copies index.html, css/ and
+js/ into build/www/ before `cap sync`. A new top-level app file or folder must
+be added to that copy step.
+
+## Must-follow conventions
+
+- **Bump `VERSION` in `index.html` whenever anything under `css/` or `js/`
+  changes.** The inline loader requests every stylesheet and module
+  with `?v=VERSION` (an import map rewrites imports inside modules), so
+  browsers never mix old and new files.
+- **New JS module → add it to the `modules` list in `index.html`**, otherwise
+  it is loaded without the version parameter and may be served stale.
+- **Storage changes go through `js/store/`.** The UI only uses the interface in
+  `store/index.js`. Schema changes: raise `DB_VERSION` in `idb-store.js` and
+  migrate existing records in `onupgradeneeded` (see the version 2→3 migration).
+- **Container counters** (`itemCount`) are updated in the same transaction as
+  every add, move and delete. Keep it that way; never count on the fly.
+- **Images are stored as raw bytes** (`{ id, bytes: ArrayBuffer, type }`), not
+  Blobs, because of Safari bugs. Read the Blob first, *then* open the
+  transaction (awaiting non-IndexedDB work inside a transaction auto-commits it).
+- **Images:** cropped from the full-resolution photo, stored as JPEG q 0.8,
+  longest side ≤ 800 px. No thumbnails: lists show the image cropped by CSS,
+  loaded lazily (`LazyImages`). The original photo is never stored.
+
+## Data model (IndexedDB `tidybox`, version 3)
+
+- `photos` (items): `{ id, createdAt, name, labels: string[] (lowercase, sorted),
+  hasImage, width, height, containerId|null, itemCount }`; indexes `labels`
+  (multi-entry), `createdAt`, `containerId`.
+- `images`: `{ id, bytes, type }` (older records may be `{ id, blob }`; both are read).
+- There is no tags table: tags exist only on items; `allLabels()` counts them via the index.
+
+Rules: an item has at most one container; no loops (checked on move).
+Deleting an item that contains items is refused unless `contents: 'unpack'`
+(contents lose their container reference) or `'delete'` (only if none of the
+contents is a container). Bulk: `deleteItems` skips non-empty containers;
+`moveItems(ids, null)` unpacks.
+
+## Screens and routes (hash routing keeps the Android back button working)
+
+- `#/` home: search (names + tags), filters (All, Containers, Items, Untagged,
+  tags), tag order Count/A–Z, selection mode (Move…, Unpack, Delete).
+- `#/new` step 1: draw rectangles on the captured photo. Rectangles are
+  selected/moved via their edges (inside is click-through), resized via corners.
+  Also used in "replace image" mode (one optional area, saves directly).
+- `#/new/details` step 2: one card per rectangle (preview, name, container, tags);
+  "All in …" sets every container. Save stores all.
+- `#/item/<id>` item: name, image (replace), container, tags, contents, delete.
+
+## UI behaviour worth knowing
+
+- Saving/moving/deleting locks the UI (`setBusy`) and wraps each step in
+  `step()` with a 20 s limit that names the stuck step in the error.
+- Tag field: comma, Enter or leaving the field adds the typed tag. Tags added
+  on blur are applied after the current click completes (layout must not shift
+  under the pointer). Chips use `pointerdown` + `preventDefault` so tapping
+  them doesn't blur the input. Suggestions: tags added this session first (in
+  memory), then most used; all tag fields refresh together (found via the
+  `.tokenfield` selector, `field.refreshTags`).
+- Photo input: browsers get one input without `capture` (phones show a
+  camera/library menu). In the Capacitor app (`window.Capacitor.isNativePlatform()`)
+  that input only opens the library, so the app asks first and uses a second
+  input with `capture` for the camera.
+- `@capacitor/app` is installed only for the back button (web view history).
+
+## Testing
+
+Serve the project root (`python3 -m http.server`) and drive it with a
+headless browser (e.g. Playwright). Useful: seed data by importing
+`./js/store/index.js` in the page; check layout at 360–390 px width.
+Android build: run the GitHub workflow; locally only its steps up to
+`npx cap sync android` (in `build/`, after copying the app into `build/www/`)
+can be dry-run (Gradle needs the Android SDK).
+
+Android package name: `io.github.adrium.tidybox` (`build/capacitor.config.json`;
+changing it makes Android treat it as a different app). Signing: with the
+repository secrets ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD and
+ANDROID_KEY_ALIAS the workflow builds a release APK signed with that key
+(Gradle's android.injected.signing.* properties); without them a debug APK
+(new key per run, so updates may require reinstalling, which deletes app data).
