@@ -8,8 +8,7 @@
 //   "images" — the item's image, loaded only when shown:
 //              { id, bytes: ArrayBuffer, type }   (no record without an image)
 //              Raw bytes rather than Blobs: Safari's handling of Blobs in
-//              IndexedDB has a long history of bugs. Records written by older
-//              versions as { id, blob } are still read.
+//              IndexedDB has a long history of bugs.
 //
 // There are no thumbnails: images are small (max 800 px), and lists show
 // them cropped by CSS.
@@ -56,20 +55,13 @@ function normalizeLabels(labels) {
   return [...seen].sort();
 }
 
-/** Older records lack the containment fields. */
-function withDefaults(meta) {
-  return meta && { containerId: null, itemCount: 0, hasImage: false, ...meta };
-}
-
 /** Blob → record for the "images" store. Must run *before* opening the transaction. */
 async function imageRecord(id, blob) {
   return { id, bytes: await blob.arrayBuffer(), type: blob.type || 'image/jpeg' };
 }
 
 function recordToBlob(rec) {
-  if (!rec) return null;
-  if (rec.bytes) return new Blob([rec.bytes], { type: rec.type });
-  return rec.blob ?? null; // written by version ≤ 2
+  return rec ? new Blob([rec.bytes], { type: rec.type }) : null;
 }
 
 export class ContainmentError extends Error {}
@@ -87,19 +79,6 @@ export async function createIdbStore() {
     if (e.oldVersion < 2) {
       open.transaction.objectStore('photos').createIndex('containerId', 'containerId');
     }
-    if (e.oldVersion >= 1 && e.oldVersion < 3) {
-      // thumbnails are gone; remember instead whether an image exists
-      const cur = open.transaction.objectStore('photos').openCursor();
-      cur.onsuccess = () => {
-        const c = cur.result;
-        if (!c) return;
-        const v = c.value;
-        v.hasImage = v.hasImage ?? v.thumb != null;
-        delete v.thumb;
-        c.update(v);
-        c.continue();
-      };
-    }
   };
   const db = await req(open);
 
@@ -111,7 +90,7 @@ export async function createIdbStore() {
 
   async function adjustCount(photos, containerId, delta) {
     if (!containerId) return;
-    const c = withDefaults(await req(photos.get(containerId)));
+    const c = await req(photos.get(containerId));
     if (!c) return;
     c.itemCount = Math.max(0, c.itemCount + delta);
     photos.put(c);
@@ -169,7 +148,7 @@ export async function createIdbStore() {
       const rows = label ? await req(photos.index('labels').getAll(label))
         : containerId ? await req(photos.index('containerId').getAll(containerId))
         : await req(photos.getAll());
-      return rows.map(withDefaults).sort((a, b) => b.createdAt - a.createdAt);
+      return rows.sort((a, b) => b.createdAt - a.createdAt);
     },
 
     async getItem(id) {
@@ -178,7 +157,7 @@ export async function createIdbStore() {
         req(tx.objectStore('photos').get(id)),
         req(tx.objectStore('images').get(id)),
       ]);
-      return meta ? { ...withDefaults(meta), blob: recordToBlob(image) } : undefined;
+      return meta ? { ...meta, blob: recordToBlob(image) } : undefined;
     },
 
     /** Just the image of an item (Blob), or null. */
@@ -193,7 +172,7 @@ export async function createIdbStore() {
     async updateItem(id, { name, labels, containerId } = {}) {
       const tx = db.transaction('photos', 'readwrite');
       const photos = tx.objectStore('photos');
-      const meta = withDefaults(await req(photos.get(id)));
+      const meta = await req(photos.get(id));
       if (!meta) throw new Error('Item not found.');
       if (name !== undefined) meta.name = String(name).trim();
       if (labels !== undefined) meta.labels = normalizeLabels(labels);
@@ -212,7 +191,7 @@ export async function createIdbStore() {
       const image = await imageRecord(id, blob);
       const tx = db.transaction(['photos', 'images'], 'readwrite');
       const photos = tx.objectStore('photos');
-      const meta = withDefaults(await req(photos.get(id)));
+      const meta = await req(photos.get(id));
       if (!meta) throw new Error('Item not found.');
       tx.objectStore('images').put(image);
       Object.assign(meta, { hasImage: true, width, height });
@@ -231,14 +210,14 @@ export async function createIdbStore() {
       const photos = tx.objectStore('photos');
       const images = tx.objectStore('images');
       const fail = message => { tx.abort(); throw new ContainmentError(message); };
-      const meta = withDefaults(await req(photos.get(id)));
+      const meta = await req(photos.get(id));
       if (!meta) return;
       if (meta.itemCount > 0) {
-        const children = (await req(photos.index('containerId').getAll(id))).map(withDefaults);
+        const children = await req(photos.index('containerId').getAll(id));
         if (contents === 'unpack') {
           for (const c of children) { c.containerId = null; photos.put(c); }
         } else if (contents === 'delete') {
-          if (children.some(c => c.itemCount > 0)) fail('Some of its items contain other items.');
+          if (children.some(c => c.itemCount > 0)) fail('Some of its photos contain other photos.');
           for (const c of children) { photos.delete(c.id); images.delete(c.id); }
         } else {
           fail(`It still contains ${meta.itemCount} item${meta.itemCount > 1 ? 's' : ''}.`);
@@ -258,7 +237,7 @@ export async function createIdbStore() {
       const tx = db.transaction(['photos', 'images'], 'readwrite');
       const photos = tx.objectStore('photos');
       // decide on the state before any deletion
-      const metas = (await Promise.all(ids.map(id => req(photos.get(id))))).filter(Boolean).map(withDefaults);
+      const metas = (await Promise.all(ids.map(id => req(photos.get(id))))).filter(Boolean);
       const doomed = metas.filter(m => m.itemCount === 0);
       for (const m of doomed) {
         await adjustCount(photos, m.containerId, -1);
@@ -279,7 +258,7 @@ export async function createIdbStore() {
       const photos = tx.objectStore('photos');
       try {
         for (const id of ids) {
-          const meta = withDefaults(await req(photos.get(id))); // fresh: counts may have changed
+          const meta = await req(photos.get(id)); // fresh: counts may have changed
           if (!meta || meta.containerId === target) continue;
           if (target) await checkNoCycle(photos, id, target);
           await adjustCount(photos, meta.containerId, -1);

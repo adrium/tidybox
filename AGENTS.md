@@ -49,8 +49,9 @@ be added to that copy step.
 - **New JS module → add it to the `modules` list in `index.html`**, otherwise
   it is loaded without the version parameter and may be served stale.
 - **Storage changes go through `js/store/`.** The UI only uses the interface in
-  `store/index.js`. Schema changes: raise `DB_VERSION` in `idb-store.js` and
-  migrate existing records in `onupgradeneeded` (see the version 2→3 migration).
+  `store/index.js`. The app is released, so users have real data: schema
+  changes must raise `DB_VERSION` in `idb-store.js` and migrate existing
+  records in `onupgradeneeded` (keyed on `e.oldVersion`), never drop data.
 - **Container counters** (`itemCount`) are updated in the same transaction as
   every add, move and delete. Keep it that way; never count on the fly.
 - **Images are stored as raw bytes** (`{ id, bytes: ArrayBuffer, type }`), not
@@ -60,12 +61,12 @@ be added to that copy step.
   longest side ≤ 800 px. No thumbnails: lists show the image cropped by CSS,
   loaded lazily (`LazyImages`). The original photo is never stored.
 
-## Data model (IndexedDB `tidybox`, version 3)
+## Data model (IndexedDB `tidybox`, version 1 = first release)
 
-- `photos` (items): `{ id, createdAt, name, labels: string[] (lowercase, sorted),
+- `items`: `{ id, createdAt, name, labels: string[] (lowercase, sorted),
   hasImage, width, height, containerId|null, itemCount }`; indexes `labels`
   (multi-entry), `createdAt`, `containerId`.
-- `images`: `{ id, bytes, type }` (older records may be `{ id, blob }`; both are read).
+- `images`: `{ id, bytes, type }`; no record for items without an image.
 - There is no tags table: tags exist only on items; `allLabels()` counts them via the index.
 
 Rules: an item has at most one container; no loops (checked on move).
