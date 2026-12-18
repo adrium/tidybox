@@ -20,7 +20,7 @@ by GitHub Pages from the repository root.
 
 ## Layout
 
-    index.html                all screens + versioned loader (see below)
+    index.html                all screens
     css/app.css, css/rect-editor.css
     js/app.js                 routing, screens, actions
     js/rect-editor.js         rectangle drawing/editing on a photo; crop + preview
@@ -44,12 +44,6 @@ be added to that copy step.
 
 ## Must-follow conventions
 
-- **Bump `VERSION` in `index.html` whenever anything under `css/` or `js/`
-  changes.** The inline loader requests every stylesheet and module
-  with `?v=VERSION` (an import map rewrites imports inside modules), so
-  browsers never mix old and new files.
-- **New JS module → add it to the `modules` list in `index.html`**, otherwise
-  it is loaded without the version parameter and may be served stale.
 - **Storage changes go through `js/store/`.** The UI only uses the interface in
   `store/index.js`. The app is released, so users have real data: schema
   changes must raise `DB_VERSION` in `idb-store.js` and migrate existing

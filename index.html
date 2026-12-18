@@ -8,27 +8,9 @@
   <title>TidyBox</title>
   <link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-  <script>
-    // Cache-proof loading: every stylesheet and JS module is requested with
-    // ?v=VERSION, so a browser can never mix files of two versions.
-    // Bump VERSION whenever any file under css/ or js/ changes.
-    (() => {
-      const VERSION = '17';
-      const modules = ['app.js', 'store/index.js', 'store/idb-store.js', 'image.js',
-        'rect-editor.js', 'label-input.js', 'container-picker.js', 'dialog.js'];
-      // An import map rewrites the imports inside the modules as well.
-      const map = document.createElement('script');
-      map.type = 'importmap';
-      map.textContent = JSON.stringify({
-        imports: Object.fromEntries(modules.map(m => [`./js/${m}`, `./js/${m}?v=${VERSION}`])),
-      });
-      document.head.append(map);
-      for (const css of ['css/app.css', 'css/rect-editor.css']) {
-        document.head.append(Object.assign(document.createElement('link'), { rel: 'stylesheet', href: `${css}?v=${VERSION}` }));
-      }
-      document.head.append(Object.assign(document.createElement('script'), { type: 'module', src: `js/app.js?v=${VERSION}` }));
-    })();
-  </script>
+  <link rel="stylesheet" href="css/app.css">
+  <link rel="stylesheet" href="css/rect-editor.css">
+  <script type="module" src="js/app.js"></script>
 </head>
 <body>
   <!-- Gallery of saved crops -->
