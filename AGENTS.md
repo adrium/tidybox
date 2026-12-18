@@ -87,6 +87,10 @@ contents is a container). Bulk: `deleteItems` skips non-empty containers;
 
 ## UI behaviour worth knowing
 
+- Adding items: cropping/encoding starts in the background when the details
+  step opens (`cropInBackground`, one region at a time; results keyed by region
+  id + geometry + photo, so only new or changed regions are redone). Save uses
+  the ready results (`cropFor`) and falls back to cropping on the spot.
 - Saving/moving/deleting locks the UI (`setBusy`) and wraps each step in
   `step()` with a 20 s limit that names the stuck step in the error.
 - Tag field: comma, Enter or leaving the field adds the typed tag. Tags added

@@ -109,7 +109,7 @@ async function route() {
     if (!pending) return go('#/', { replace: true }); // e.g. after a reload
     return arg === 'details' && !isReplace() ? showDetails() : showCrop();
   }
-  if (editor.blob && !saving) editor.clear(); // left the crop screen (e.g. Android back)
+  if (editor.blob && !saving) { editor.clear(); crops.clear(); } // left the crop screens (e.g. Android back)
   pending = null;
   if (path) setSelecting(false); // selection lives on the home screen only
   if ((path === 'item' || path === 'photo') && arg) {
@@ -333,6 +333,7 @@ let lastContainerId = null;   // new regions start in the last chosen container 
 
 async function loadPending() {
   if (editor.blob === pending.file) return true;
+  crops.clear(); // results belong to the previous photo
   try {
     await editor.load(pending.file);
     return true;
@@ -385,6 +386,39 @@ $('#crop-back').onclick = () => {
 
 const cropOptions = { quality: JPEG_QUALITY, maxSize: MAX_IMAGE_SIZE };
 
+// Background cropping: once the regions are drawn (from "Next" on), each one
+// is cut out, scaled and encoded while the user describes the items, so Save
+// mostly just stores the results. Regions are done one after another with a
+// short pause in between, so typing stays responsive.
+const crops = new Map();          // region id → { key, source, promise }
+let cropQueue = Promise.resolve();
+const cropKey = r => `${r.x},${r.y},${r.w},${r.h}`;
+
+function cropInBackground() {
+  for (const r of editor.rects) {
+    const key = cropKey(r), source = editor.blob;
+    const c = crops.get(r.id);
+    if (c?.key === key && c.source === source) continue; // already done or queued
+    const geom = { x: r.x, y: r.y, w: r.w, h: r.h };     // the region as it is now
+    const promise = cropQueue
+      .then(() => new Promise(resolve => setTimeout(resolve, 50)))
+      .then(() => {
+        if (editor.blob !== source) throw new Error('Photo changed');
+        return editor.crop(geom, cropOptions);
+      });
+    promise.catch(() => {}); // a failed background crop is redone on Save
+    cropQueue = promise.catch(() => {});
+    crops.set(r.id, { key, source, promise });
+  }
+}
+
+/** The finished (or still running) background crop of a region, or a fresh crop. */
+function cropFor(r) {
+  const c = crops.get(r.id);
+  const fresh = () => editor.crop(r, cropOptions);
+  return c?.key === cropKey(r) && c.source === editor.blob ? c.promise.catch(fresh) : fresh();
+}
+
 $('#crop-save').onclick = async () => {
   if (!isReplace()) return go('#/new/details');
   const startHash = location.hash;
@@ -406,6 +440,7 @@ $('#crop-save').onclick = async () => {
 function finishCrop(message, startHash, depth) {
   setBusy(null);
   editor.clear();
+  crops.clear();
   pending = null;
   toast(message);
   if (location.hash === startHash) history.go(-depth);
@@ -439,6 +474,7 @@ async function showDetails() {
   if (!(await loadPending())) return;
   const rects = editor.rects;
   if (!rects.length) return go('#/new', { replace: true });
+  cropInBackground(); // only regions that are new or changed since the last time
   const defaultName = formatName(Date.now());
 
   detailRows = rects.map((r, i) => {
@@ -504,7 +540,7 @@ $('#details-save').onclick = async () => {
     const items = [];
     for (const [i, r] of rects.entries()) {
       setBusy(`Saving ${i + 1} of ${rects.length}…`);
-      const image = await step(editor.crop(r, cropOptions), `creating image ${i + 1}`);
+      const image = await step(cropFor(r), `creating image ${i + 1}`);
       items.push({ ...image, name: r.name?.trim() || defaultName, labels: r.labels, containerId: r.containerId ?? null });
     }
     setBusy('Storing…');
