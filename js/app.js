@@ -9,7 +9,7 @@
 //   #/item/<id>    one item: name, tags, image, container, contents, delete
 
 import { createStore, ContainmentError } from './store/index.js';
-import { UrlPool, LazyImages } from './image.js';
+import { LazyImages } from './image.js';
 import { RectEditor } from './rect-editor.js';
 import { createLabelInput } from './label-input.js';
 import { pickContainer } from './container-picker.js';
@@ -29,8 +29,7 @@ const el = (tag, props = {}, ...children) => {
 };
 
 const store = await createStore();
-const urls = new UrlPool();
-const images = new LazyImages(id => store.getImage(id), urls);
+const images = new LazyImages(id => store.getImage(id));
 // Photo waiting on the crop screen: { file, mode: 'new' } or { file, mode: 'replace', itemId }
 let pending = null;
 // Home filter: null = all, one of SPECIAL, or a tag (string).
@@ -101,7 +100,6 @@ function go(hash, { replace = false } = {}) {
 
 async function route() {
   detailRows.forEach(d => d.tags.commit()); // leaving the details list keeps tags typed but not confirmed
-  urls.clear();
   knownCache = null;
   const hash = location.hash || '#/';
   const [, path, arg] = hash.match(/^#\/([^/?]*)\/?([^?]*)/) || [];
@@ -129,6 +127,7 @@ let homeNames = new Map(); // item id → display name, for the container line o
 async function showHome() {
   const [all, labels] = await Promise.all([store.listItems(), store.allLabels()]);
   homeNames = new Map(all.map(it => [it.id, displayName(it)]));
+  images.keepOnly(new Set(homeNames.keys())); // release images of deleted items
   if (filter && !SPECIAL[filter] && !labels.some(l => l.name === filter)) filter = null;
 
   $('#filters').replaceChildren(
@@ -499,6 +498,7 @@ $('#crop-save').onclick = async () => {
     const r = editor.rects[0] ?? { x: 0, y: 0, w: width, h: height };
     const image = await step(editor.crop(r, cropOptions), 'creating the image');
     await step(store.setImage(pending.itemId, image), 'storing in the database');
+    images.forget(pending.itemId); // the old image is cached
   } catch (err) {
     console.error(err);
     setBusy(null);
@@ -642,11 +642,11 @@ async function showItem(item) {
 
   // image or placeholder
   const img = $('#photo-img');
-  img.hidden = !item.blob;
-  if (item.blob) img.src = urls.url(item.blob);
-  else img.removeAttribute('src');
-  $('#photo-noimg').hidden = !!item.blob;
-  $('#img-actions-label').textContent = item.blob ? 'Replace image' : 'Add image';
+  img.hidden = !item.hasImage;
+  img.removeAttribute('src');
+  if (item.hasImage) images.url(item.id).then(u => { if (current === item && u) img.src = u; }); // instant if shown before
+  $('#photo-noimg').hidden = item.hasImage;
+  $('#img-actions-label').textContent = item.hasImage ? 'Replace image' : 'Add image';
 
   itemInput.clearInput();
   itemInput.refresh();

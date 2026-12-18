@@ -7,7 +7,7 @@
 //   persisted: boolean                                   browser agreed not to evict data
 //   addItems([{ name, labels, blob?, width?, height?, containerId? }]) → Promise<id[]>
 //   listItems({ label?, containerId? })                  → Promise<Item[]>   newest first
-//   getItem(id)                                          → Promise<Item & { blob|null }>
+//   getItem(id)                                          → Promise<Item|undefined>  without image
 //   getImage(id)                                         → Promise<Blob|null>
 //   updateItem(id, { name?, labels?, containerId? })     → Promise<void>     keeps counters, refuses loops
 //   setImage(id, { blob, width, height })                → Promise<void>

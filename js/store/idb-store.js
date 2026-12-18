@@ -152,12 +152,7 @@ export async function createIdbStore() {
     },
 
     async getItem(id) {
-      const tx = db.transaction(['photos', 'images']);
-      const [meta, image] = await Promise.all([
-        req(tx.objectStore('photos').get(id)),
-        req(tx.objectStore('images').get(id)),
-      ]);
-      return meta ? { ...meta, blob: recordToBlob(image) } : undefined;
+      return req(db.transaction('photos').objectStore('photos').get(id));
     },
 
     /** Just the image of an item (Blob), or null. */

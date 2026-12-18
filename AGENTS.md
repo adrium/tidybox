@@ -27,7 +27,7 @@ by GitHub Pages from the repository root.
     js/label-input.js         tag field (chips + input) with suggestions
     js/container-picker.js    full-screen container chooser
     js/dialog.js              modal choice dialog (showDialog)
-    js/image.js               UrlPool (object URLs), LazyImages (list images)
+    js/image.js               LazyImages: item images, cached by item id
     js/store/index.js         storage interface (documented there)
     js/store/idb-store.js     IndexedDB implementation
     icons/                    app icon: favicon, iPhone icon, Android icon sources
@@ -55,7 +55,9 @@ be added to that copy step.
   transaction (awaiting non-IndexedDB work inside a transaction auto-commits it).
 - **Images:** cropped from the full-resolution photo, stored as JPEG q 0.8,
   longest side ≤ 800 px. No thumbnails: lists show the image cropped by CSS,
-  loaded lazily (`LazyImages`). The original photo is never stored.
+  loaded lazily (`LazyImages`, which keeps each item's object URL for the
+  session: call `images.forget(id)` after `setImage`). The original photo is
+  never stored. `getItem` returns no image; read it via `LazyImages.url(id)`.
 
 ## Data model (IndexedDB `tidybox`, version 3 = first release)
 

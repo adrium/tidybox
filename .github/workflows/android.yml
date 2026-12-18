@@ -16,8 +16,8 @@ on:
 # The app version, set here only. VERSION_CODE must increase with every release
 # that should install as an update.
 env:
-  VERSION_NAME: "1.2"
-  VERSION_CODE: "10200"
+  VERSION_NAME: "1.2.1"
+  VERSION_CODE: "10201"
 
 jobs:
   build:
