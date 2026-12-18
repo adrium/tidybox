@@ -5,7 +5,6 @@
 //   drag on the image          draw a new rectangle (corner to corner)
 //   tap/drag near an edge      select it / move it (works for overlapping ones)
 //   drag a corner (selected)   resize; dragging past the opposite corner flips
-//   drag the centre (selected) move
 //   × outside top-right        remove
 //   tap on empty image area    deselect
 // Two-finger gestures are left to the browser (pinch-zoom); a gesture that
@@ -21,7 +20,6 @@
 
 const MIN_SIZE = 12;   // smallest rectangle, in screen px
 const DRAG_START = 5;  // movement (screen px) before a press becomes a drag
-const SMALL = 90;      // below this on-screen size the centre handle is hidden
 
 let seq = 0;
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
@@ -127,6 +125,19 @@ export class RectEditor {
       }, 'image/jpeg', quality));
   }
 
+  /** Small preview of a rectangle as a canvas (no encoding), longest side `maxSize` CSS px. */
+  preview(rect, maxSize = 96) {
+    const px = maxSize * (window.devicePixelRatio || 1);
+    const scale = Math.min(1, px / Math.max(rect.w, rect.h));
+    const canvas = Object.assign(document.createElement('canvas'), {
+      width: Math.max(1, Math.round(rect.w * scale)), height: Math.max(1, Math.round(rect.h * scale)),
+    });
+    const ctx = canvas.getContext('2d');
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(this.#img, rect.x, rect.y, rect.w, rect.h, 0, 0, canvas.width, canvas.height);
+    return canvas;
+  }
+
   /** Call when the pinch-zoom level changes, so handles keep their on-screen size. */
   setZoom(scale) {
     this.#stage.style.setProperty('--z', scale || 1);
@@ -189,7 +200,7 @@ export class RectEditor {
         this.select(d.rect.id, { created: true, pointerType: d.pointerType });
       }
       Object.assign(d.rect, RectEditor.#span(d.start, p));
-    } else if (d.role === 'edge' || d.role === 'move') {
+    } else if (d.role === 'edge') {
       const o = d.orig;
       d.rect.x = clamp(o.x + p.x - d.start.x, 0, this.#W - o.w);
       d.rect.y = clamp(o.y + p.y - d.start.y, 0, this.#H - o.h);
@@ -240,7 +251,6 @@ export class RectEditor {
 
   #render() {
     const live = new Set();
-    const k = this.#W ? this.#k() : 1;
     this.rects.forEach((r, i) => {
       live.add(r.id);
       let el = this.#els.get(r.id);
@@ -255,7 +265,6 @@ export class RectEditor {
       s.width = `${(r.w / this.#W) * 100}%`;
       s.height = `${(r.h / this.#H) * 100}%`;
       el.classList.toggle('sel', r.id === this.selectedId);
-      el.classList.toggle('small', r.w / k < SMALL || r.h / k < SMALL);
       el.querySelector('.re-tag').textContent =
         r.labels.length ? `${i + 1} · ${r.labels.join(', ')}` : `${i + 1}`;
     });
@@ -275,7 +284,6 @@ export class RectEditor {
       <div class="re-edge r" data-role="edge"></div>
       <div class="re-tag"></div>
       <button type="button" class="re-close" data-role="close" aria-label="Remove rectangle">×</button>
-      <div class="re-move" data-role="move" title="Move">✥</div>
       <div class="re-corner nw" data-role="corner" data-corner="nw"></div>
       <div class="re-corner ne" data-role="corner" data-corner="ne"></div>
       <div class="re-corner sw" data-role="corner" data-corner="sw"></div>

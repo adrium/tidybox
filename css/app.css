@@ -82,11 +82,20 @@ button { font: inherit; color: inherit; cursor: pointer; }
 
 .photo { display: block; width: 100%; max-height: 50vh; object-fit: contain; background: #000; }
 .editor { padding: 12px 0 4px; display: flex; flex-direction: column; gap: 8px; }
-.label-form { padding: 0 14px; }
-.label-form input {
-  width: 100%; font: inherit; padding: 10px 12px; border-radius: var(--radius);
-  border: 1px solid var(--chip); background: var(--card); color: var(--fg);
+.tokenfield {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 6px;
+  margin: 0 14px; padding: 5px 8px; min-height: 44px; cursor: text;
+  border: 1px solid var(--chip); border-radius: var(--radius); background: var(--card);
 }
+.tokenfield:focus-within { border-color: var(--accent); }
+.token-chips { display: contents; }
+.tokenfield .chip { padding: 4px 10px; }
+.tokenfield input {
+  flex: 1; min-width: 8em; font: inherit; padding: 4px 2px;
+  border: 0; outline: 0; background: none; color: var(--fg);
+}
+/* one line, fixed height: never changes the layout */
+.suggestions { min-height: 34px; align-items: center; }
 .primary {
   display: block; width: calc(100% - 28px); margin: 8px 14px 0; padding: 12px; border: 0; border-radius: var(--radius);
   background: var(--accent); color: #fff; font-weight: 600;
@@ -99,17 +108,6 @@ button { font: inherit; color: inherit; cursor: pointer; }
 /* Fixed two-line height: the text changes while drawing, the photo must not shift. */
 .hint { margin: 0; padding: 0 14px; color: var(--muted); font-size: .9rem; line-height: 1.35; height: 2.7em; overflow: hidden; }
 
-#view-crop { padding-bottom: 240px; } /* room to scroll the photo above the tag bar */
-
-/* Positioned by JS (see placeTagbar in app.js) at the bottom of the visual viewport. */
-.tagbar {
-  position: fixed; left: 0; top: 0; z-index: 10; transform-origin: 0 0;
-  background: var(--card); box-shadow: 0 -2px 12px rgba(0,0,0,.18);
-  border-radius: 14px 14px 0 0;
-  padding: 8px 0 calc(10px + env(safe-area-inset-bottom));
-}
-.tagbar-head { display: flex; align-items: center; justify-content: space-between; padding: 0 14px 4px; }
-#tagbar-input { display: flex; flex-direction: column; gap: 6px; }
 
 /* home: tiles without image, count badge */
 .grid li.no-image {
@@ -161,7 +159,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .content-text { display: flex; flex-direction: column; min-width: 0; }
 .content-text > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-/* crop screen tag bar: container */
+/* container button (details list) */
 .container-btn {
   display: block; width: calc(100% - 28px); margin: 0 14px 8px; padding: 8px 12px; text-align: left;
   border: 1px solid var(--chip); border-radius: var(--radius); background: var(--bg);
@@ -242,6 +240,31 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .dlg-action.danger .dlg-label { color: var(--danger); }
 .dlg-action:disabled { opacity: .5; cursor: default; }
 .dlg-action.cancel { align-items: center; font-weight: 600; border: 0; background: none; }
+
+/* adding items, step 2 */
+.details-all { padding: 0 0 4px; }
+.details-list { list-style: none; margin: 0; padding: 0 14px; display: flex; flex-direction: column; gap: 12px; }
+.details-row { background: var(--card); border-radius: var(--radius); padding: 10px 0 6px; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+.details-head { display: flex; gap: 10px; padding: 0 10px 8px; }
+.details-preview {
+  position: relative; flex: none; width: 96px; height: 96px; border-radius: 8px; overflow: hidden;
+  background: var(--chip); display: flex; align-items: center; justify-content: center;
+}
+.details-preview canvas { max-width: 100%; max-height: 100%; }
+.details-num {
+  position: absolute; top: 4px; left: 4px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px;
+  background: rgba(0,0,0,.6); color: #fff; font-size: .75rem; font-weight: 700;
+  display: flex; align-items: center; justify-content: center;
+}
+.details-fields { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.details-name {
+  width: 100%; font: inherit; font-weight: 600; padding: 8px 10px; border-radius: var(--radius);
+  border: 1px solid var(--chip); background: var(--bg); color: var(--fg);
+}
+.details-fields .container-btn { width: 100%; margin: 0; }
+.details-tags { display: flex; flex-direction: column; gap: 4px; }
+.details-tags .tokenfield { margin: 0 10px; background: var(--bg); }
+.details-tags .suggestions { padding: 0 10px; }
 
 .busy {
   position: fixed; inset: 0; z-index: 40; display: flex; align-items: center; justify-content: center;

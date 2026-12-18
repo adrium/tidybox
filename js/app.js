@@ -3,8 +3,9 @@
 // navigates back through history and closes the app at the first entry.
 //
 //   #/             home: all items; search, filters, selection (move / unpack / delete)
-//   #/new          mark regions on a captured photo (new items), or choose the
-//                  area for an item's new image (replace mode)
+//   #/new          step 1: mark regions on a captured photo (new items), or choose
+//                  the area for an item's new image (replace mode)
+//   #/new/details  step 2: name, container and tags for each marked region
 //   #/item/<id>    one item: name, tags, image, container, contents, delete
 
 import { createStore, ContainmentError } from './store/index.js';
@@ -83,7 +84,7 @@ function setBusy(text) {
   saving = !!text;
   $('#busy').hidden = !text;
   $('#busy-text').textContent = text || '';
-  for (const v of document.querySelectorAll('.view, #tagbar')) v.inert = !!text;
+  for (const v of document.querySelectorAll('.view')) v.inert = !!text;
   if (text) document.activeElement?.blur?.();
 }
 
@@ -95,16 +96,16 @@ function go(hash, { replace = false } = {}) {
 }
 
 async function route() {
+  detailRows.forEach(d => d.tags.commit()); // leaving the details list keeps tags typed but not confirmed
   urls.clear();
   knownCache = null;
   const hash = location.hash || '#/';
   const [, path, arg] = hash.match(/^#\/([^/?]*)\/?([^?]*)/) || [];
   document.querySelectorAll('.view').forEach(v => (v.hidden = true));
-  showTagbar(false);
 
   if (path === 'new') {
     if (!pending) return go('#/', { replace: true }); // e.g. after a reload
-    return showCrop();
+    return arg === 'details' && !isReplace() ? showDetails() : showCrop();
   }
   if (editor.blob && !saving) editor.clear(); // left the crop screen (e.g. Android back)
   pending = null;
@@ -299,37 +300,33 @@ $('#in-photo').onchange = e => {
 };
 $('#btn-photo').onclick = () => capture();
 
-// ---------- crop screen ----------
+// ---------- crop screen (step 1: draw rectangles) ----------
+// New items take two steps: draw rectangles here, then "Next" opens the
+// details list (#/new/details) for name, container and tags of each region.
+// Replace mode (an item's new image) has one optional area and saves directly.
 
 const editor = new RectEditor($('#crop-stage'));
 const isReplace = () => pending?.mode === 'replace';
-let lastContainerId = null;            // new regions start in the last chosen container (this session)
-const containerNames = new Map();      // id → display name, for the tag bar
+let lastContainerId = null;   // new regions start in the last chosen container (this session)
 
-async function containerName(id) {
-  if (!id) return null;
-  if (!containerNames.has(id)) {
-    const it = await store.getItem(id);
-    containerNames.set(id, it ? displayName(it) : null);
+async function loadPending() {
+  if (editor.blob === pending.file) return true;
+  try {
+    await editor.load(pending.file);
+    return true;
+  } catch (err) {
+    console.error(err);
+    toast('Could not open this image');
+    pending = null;
+    history.back();
+    return false;
   }
-  return containerNames.get(id);
 }
 
 async function showCrop() {
   $('#crop-title').textContent = isReplace() ? 'Choose image area' : 'Mark items';
   $('#view-crop').hidden = false;
-  if (editor.blob !== pending.file) {
-    try {
-      await editor.load(pending.file);
-    } catch (err) {
-      console.error(err);
-      toast('Could not open this image');
-      pending = null;
-      return history.back();
-    }
-  }
-  updateCropUi();
-  if (editor.selected && !isReplace()) showTagbar(true);
+  if (await loadPending()) updateCropUi();
 }
 
 function updateCropUi() {
@@ -339,83 +336,25 @@ function updateCropUi() {
     save.disabled = false;
     save.textContent = n ? 'Use area' : 'Use whole photo';
     $('#crop-hint').textContent = n
-      ? 'Drag corners to resize, the centre to move. × to use the whole photo.'
+      ? 'Drag corners to resize, an edge to move. × to use the whole photo.'
       : 'Optional: drag across the photo to use only a part of it.';
     return;
   }
   save.disabled = n === 0;
-  save.textContent = n ? `Save ${n}` : 'Save';
+  save.textContent = n ? `Next (${n})` : 'Next';
   $('#crop-hint').textContent = n
-    ? 'Tap a region’s edge to select it. Drag corners to resize, the centre to move.'
-    : 'Drag across the photo to mark an item.';
-  const sel = editor.selected;
-  if (sel) {
-    $('#tagbar-title').textContent = `Item ${editor.rects.indexOf(sel) + 1} of ${n}`;
-    renderContainerButton(sel);
-  }
+    ? 'Tap or drag a region’s edge to select or move it. Drag corners to resize.'
+    : 'Drag across the photo to mark an item, then tap Next.';
 }
 
-async function renderContainerButton(rect) {
-  const btn = $('#tagbar-container');
-  const name = await containerName(rect.containerId);
-  if (editor.selected !== rect) return; // selection moved on meanwhile
-  btn.replaceChildren(
-    el('span', { className: 'muted', textContent: 'In ' }),
-    el('strong', { textContent: name ?? 'no container' }),
-    el('span', { className: 'chev', textContent: ' ›' }),
-  );
-}
-
-$('#tagbar-container').onclick = async () => {
-  const rect = editor.selected;
-  if (!rect) return;
-  tagInput.commit();
-  const result = await pickContainer({ store, currentId: rect.containerId ?? null, displayName, imageEl: thumbEl });
-  if (result === undefined) return;
-  rect.containerId = result?.id ?? null;
-  lastContainerId = rect.containerId;
-  if (result?.created) knownCache = null;
-  containerNames.delete(rect.containerId);
-  if (editor.selected === rect) renderContainerButton(rect);
-};
-
-// The region the tag bar is editing. Kept separately from editor.selectedId so
-// text typed but not confirmed can still be added to the previous region when
-// the selection changes.
-let tagTarget = null;
-const tagInput = createLabelInput($('#tagbar-input'), {
-  getLabels: () => editor.rects.find(r => r.id === tagTarget)?.labels ?? [],
-  setLabels: labels => tagTarget && editor.setLabels(tagTarget, labels),
-  knownLabels: async () => {
-    // tags used on other regions of this photo first, then everything stored
-    const here = editor.rects.flatMap(r => r.labels);
-    return [...new Set([...here, ...(await knownLabels())])];
-  },
-});
-
-editor.onSelect = (rect, { pointerType, created } = {}) => {
-  if (isReplace()) return updateCropUi();
-  tagInput.commit(); // typed text goes to the region it was typed for
-  tagInput.clearInput();
-  tagTarget = rect?.id ?? null;
-  if (rect && created) rect.containerId = lastContainerId;
-  showTagbar(!!rect);
-  updateCropUi();
-  if (rect) {
-    tagInput.refresh();
-    // On touch, opening the keyboard would cover the photo; let the user tap the field.
-    if (pointerType === 'mouse') tagInput.focus();
-  }
-};
 editor.onChange = rects => {
   if (isReplace() && rects.length > 1) return editor.remove(rects[0].id); // one area only
   updateCropUi();
 };
 
-$('#tagbar-done').onclick = () => {
-  tagInput.input.blur();
-  editor.select(null);
-};
+// handles keep their on-screen size while the page is pinch-zoomed
+const updateZoom = () => editor.setZoom(window.visualViewport?.scale ?? 1);
+window.visualViewport?.addEventListener('resize', updateZoom);
 
 $('#crop-back').onclick = () => {
   if (!isReplace() && editor.rects.length && !confirm('Discard this photo and its marked items?')) return;
@@ -425,74 +364,136 @@ $('#crop-back').onclick = () => {
 const cropOptions = { quality: JPEG_QUALITY, maxSize: MAX_IMAGE_SIZE };
 
 $('#crop-save').onclick = async () => {
+  if (!isReplace()) return go('#/new/details');
   const startHash = location.hash;
-  let message;
-  if (isReplace()) {
-    setBusy('Saving image…');
-    try {
-      const { width, height } = editor.size;
-      const r = editor.rects[0] ?? { x: 0, y: 0, w: width, h: height };
-      const image = await step(editor.crop(r, cropOptions), 'creating the image');
-      await step(store.setImage(pending.itemId, image), 'storing in the database');
-      message = 'Image saved';
-    } catch (err) {
-      console.error(err);
-      setBusy(null);
-      return toast(`Could not save. ${err.message}`);
-    }
-  } else {
-    tagInput.commit(); // keep a tag typed but not confirmed
-    const rects = editor.rects;
-    const untagged = rects.filter(r => !r.labels.length).length;
-    if (untagged && !confirm(`${untagged} item${untagged > 1 ? 's have' : ' has'} no tags. Save anyway?`)) return;
-
-    try {
-      const name = formatName(Date.now());
-      const items = [];
-      for (const [i, r] of rects.entries()) {
-        setBusy(`Saving ${i + 1} of ${rects.length}…`);
-        const image = await step(editor.crop(r, cropOptions), `creating image ${i + 1}`);
-        items.push({ ...image, name, labels: r.labels, containerId: r.containerId ?? null });
-      }
-      setBusy('Storing…');
-      await step(store.addItems(items), 'storing in the database'); // the original photo is not stored
-      message = `Saved ${items.length} item${items.length > 1 ? 's' : ''}`;
-    } catch (err) {
-      console.error(err);
-      setBusy(null);
-      return toast(`Could not save. ${err.message}`);
-    }
+  setBusy('Saving image…');
+  try {
+    const { width, height } = editor.size;
+    const r = editor.rects[0] ?? { x: 0, y: 0, w: width, h: height };
+    const image = await step(editor.crop(r, cropOptions), 'creating the image');
+    await step(store.setImage(pending.itemId, image), 'storing in the database');
+  } catch (err) {
+    console.error(err);
+    setBusy(null);
+    return toast(`Could not save. ${err.message}`);
   }
+  finishCrop('Image saved', startHash, 1);
+};
+
+/** After saving: leave the crop screens (`depth` history entries) unless the user already left. */
+function finishCrop(message, startHash, depth) {
   setBusy(null);
   editor.clear();
   pending = null;
   toast(message);
-  if (location.hash === startHash) history.back(); // unless the user already left
+  if (location.hash === startHash) history.go(-depth);
   else route();
+}
+
+// ---------- details (step 2: name, container, tags per region) ----------
+
+const containerNames = new Map(); // id → display name
+async function containerName(id) {
+  if (!id) return null;
+  if (!containerNames.has(id)) {
+    const it = await store.getItem(id);
+    containerNames.set(id, it ? displayName(it) : null);
+  }
+  return containerNames.get(id);
+}
+
+async function renderContainerButton(btn, id, prefix = 'In') {
+  const name = await containerName(id);
+  btn.replaceChildren(
+    el('span', { className: 'muted', textContent: `${prefix} ` }),
+    el('strong', { textContent: name ?? 'no container' }),
+    el('span', { className: 'chev', textContent: ' ›' }),
+  );
+}
+
+let detailRows = []; // { rect, tags (label input), containerBtn }
+
+async function showDetails() {
+  if (!(await loadPending())) return;
+  const rects = editor.rects;
+  if (!rects.length) return go('#/new', { replace: true });
+  const defaultName = formatName(Date.now());
+
+  detailRows = rects.map((r, i) => {
+    r.containerId ??= lastContainerId;
+    const containerBtn = el('button', { type: 'button', className: 'container-btn', onclick: () => chooseContainer([r]) });
+    const tagsRoot = el('div', { className: 'details-tags' });
+    const tags = createLabelInput(tagsRoot, {
+      getLabels: () => r.labels,
+      setLabels: labels => editor.setLabels(r.id, labels),
+      knownLabels,
+    });
+    const row = el('li', { className: 'details-row' },
+      el('div', { className: 'details-head' },
+        el('div', { className: 'details-preview' }, editor.preview(r), el('span', { className: 'details-num', textContent: i + 1 })),
+        el('div', { className: 'details-fields' },
+          el('input', {
+            type: 'text', className: 'details-name', value: r.name ?? '', placeholder: defaultName,
+            ariaLabel: `Name of item ${i + 1}`, enterKeyHint: 'next', autocomplete: 'off',
+            oninput: e => { r.name = e.target.value; },
+          }),
+          containerBtn)),
+      tagsRoot);
+    tags.refresh();
+    return { rect: r, tags, containerBtn, row };
+  });
+  $('#details-list').replaceChildren(...detailRows.map(d => d.row));
+  $('#details-all').hidden = rects.length < 2;
+  $('#details-save').textContent = `Save ${rects.length}`;
+  renderContainers();
+  $('#view-details').hidden = false;
+}
+
+function renderContainers() {
+  for (const d of detailRows) renderContainerButton(d.containerBtn, d.rect.containerId);
+  const ids = new Set(detailRows.map(d => d.rect.containerId ?? null));
+  const allBtn = $('#details-all-container');
+  if (ids.size === 1) renderContainerButton(allBtn, [...ids][0], 'All in');
+  else allBtn.replaceChildren(el('span', { className: 'muted', textContent: 'All in ' }), el('strong', { textContent: 'various' }), el('span', { className: 'chev', textContent: ' ›' }));
+}
+
+async function chooseContainer(rects) {
+  const ids = new Set(rects.map(r => r.containerId ?? null));
+  const result = await pickContainer({ store, currentId: ids.size === 1 ? [...ids][0] : null, displayName, imageEl: thumbEl });
+  if (result === undefined) return;
+  for (const r of rects) r.containerId = result?.id ?? null;
+  lastContainerId = result?.id ?? null;
+  if (result?.created) knownCache = null;
+  renderContainers();
+}
+
+$('#details-all-container').onclick = () => chooseContainer(editor.rects);
+$('#details-back').onclick = () => history.back(); // to the drawing step; everything entered is kept
+
+$('#details-save').onclick = async () => {
+  detailRows.forEach(d => d.tags.commit()); // keep tags typed but not confirmed
+  const rects = editor.rects;
+  const untagged = rects.filter(r => !r.labels.length).length;
+  if (untagged && !confirm(`${untagged} item${untagged > 1 ? 's have' : ' has'} no tags. Save anyway?`)) return;
+
+  const startHash = location.hash;
+  try {
+    const defaultName = formatName(Date.now());
+    const items = [];
+    for (const [i, r] of rects.entries()) {
+      setBusy(`Saving ${i + 1} of ${rects.length}…`);
+      const image = await step(editor.crop(r, cropOptions), `creating image ${i + 1}`);
+      items.push({ ...image, name: r.name?.trim() || defaultName, labels: r.labels, containerId: r.containerId ?? null });
+    }
+    setBusy('Storing…');
+    await step(store.addItems(items), 'storing in the database'); // the original photo is not stored
+  } catch (err) {
+    console.error(err);
+    setBusy(null);
+    return toast(`Could not save. ${err.message}`);
+  }
+  finishCrop(`Saved ${plural(rects.length, 'item')}`, startHash, 2);
 };
-
-// Tag bar: keep it pinned to the bottom of the *visual* viewport, so it sits
-// above the on-screen keyboard and keeps its size while the page is pinch-zoomed.
-function showTagbar(on) {
-  $('#tagbar').hidden = !on;
-  if (on) placeTagbar();
-}
-
-function placeTagbar() {
-  const vv = window.visualViewport;
-  const bar = $('#tagbar');
-  editor.setZoom(vv?.scale ?? 1);
-  if (bar.hidden) return;
-  if (!vv) { bar.style.cssText = 'top:auto;bottom:0;width:100%'; return; }
-  const s = vv.scale;
-  bar.style.width = `${vv.width * s}px`;
-  const h = bar.offsetHeight;
-  bar.style.transform =
-    `translate(${vv.offsetLeft}px, ${vv.offsetTop + vv.height - h / s}px) scale(${1 / s})`;
-}
-window.visualViewport?.addEventListener('resize', placeTagbar);
-window.visualViewport?.addEventListener('scroll', placeTagbar);
-new ResizeObserver(placeTagbar).observe($('#tagbar')); // height changes with chips
 
 // ---------- item screen ----------
 // Name and tags are saved with the Save button. Actions (change container,

@@ -4,7 +4,7 @@
   --z: 1;
   --pad: 48px;               /* room for the × button outside any rectangle */
   --slop: calc(14px / var(--z));   /* grab distance around edges */
-  --hit: calc(40px / var(--z));    /* touch target of corners / centre */
+  --hit: calc(40px / var(--z));    /* touch target of corners */
   --accent-re: #3b82f6;
   display: flex; justify-content: center;
   padding: var(--pad);
@@ -38,9 +38,8 @@
 .re-edge.l { top: calc(-1 * var(--slop)); bottom: calc(-1 * var(--slop)); left: calc(-1 * var(--slop)); width: calc(2 * var(--slop)); }
 .re-edge.r { top: calc(-1 * var(--slop)); bottom: calc(-1 * var(--slop)); right: calc(-1 * var(--slop)); width: calc(2 * var(--slop)); }
 
-.re-corner, .re-move, .re-close { display: none; }
+.re-corner, .re-close { display: none; }
 .re-box.sel .re-corner, .re-box.sel .re-close { display: block; }
-.re-box.sel:not(.small) .re-move { display: flex; }
 
 .re-corner {
   width: var(--hit); height: var(--hit);
@@ -57,14 +56,6 @@
 .re-corner.se { left: 100%; top: 100%; cursor: nwse-resize; }
 .re-corner.ne { left: 100%; top: 0; cursor: nesw-resize; }
 .re-corner.sw { left: 0; top: 100%; cursor: nesw-resize; }
-
-.re-move {
-  left: 50%; top: 50%;
-  width: var(--hit); height: var(--hit); margin: calc(var(--hit) / -2);
-  align-items: center; justify-content: center; border-radius: 50%;
-  background: rgba(0, 0, 0, .45); color: #fff; font-size: calc(20px / var(--z)); line-height: 1;
-  cursor: move;
-}
 
 /* Outside the top-right corner, clear of the corner's touch target.
    Reaches 46px out, which the stage padding (--pad) always leaves room for. */

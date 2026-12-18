@@ -12,7 +12,7 @@
     // ?v=VERSION, so a browser can never mix files of two versions.
     // Bump VERSION whenever any file under css/ or js/ changes.
     (() => {
-      const VERSION = '9';
+      const VERSION = '14';
       const modules = ['app.js', 'store/index.js', 'store/idb-store.js', 'image.js',
         'rect-editor.js', 'label-input.js', 'container-picker.js', 'dialog.js'];
       // An import map rewrites the imports inside the modules as well.
@@ -64,22 +64,24 @@
     <header class="bar">
       <button id="crop-back" class="icon" aria-label="Discard">←</button>
       <h1 id="crop-title">Mark items</h1>
-      <button id="crop-save" class="primary-sm" disabled>Save</button>
+      <button id="crop-save" class="primary-sm" disabled>Next</button>
     </header>
     <p id="crop-hint" class="hint">Drag across the photo to mark a region. Tap a region's edge to select it.</p>
     <div id="crop-stage"></div>
   </section>
 
-  <!-- Tag bar for the selected region; JS keeps it at the bottom of the
-       visible area (above the keyboard, unaffected by pinch-zoom). -->
-  <div id="tagbar" class="tagbar" hidden>
-    <div class="tagbar-head">
-      <strong id="tagbar-title"></strong>
-      <button id="tagbar-done" class="link">Done</button>
+  <!-- Step 2 of adding items: name, container and tags for each marked region -->
+  <section id="view-details" class="view" hidden>
+    <header class="bar">
+      <button id="details-back" class="icon" aria-label="Back to the photo">←</button>
+      <h1>Describe items</h1>
+      <button id="details-save" class="primary-sm">Save</button>
+    </header>
+    <div id="details-all" class="details-all">
+      <button id="details-all-container" class="container-btn" type="button"></button>
     </div>
-    <button id="tagbar-container" class="container-btn" type="button"></button>
-    <div id="tagbar-input"></div>
-  </div>
+    <ul id="details-list" class="details-list"></ul>
+  </section>
 
   <!-- One item: name, image, container, tags, contents -->
   <section id="view-photo" class="view" hidden>
