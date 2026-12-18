@@ -1,6 +1,5 @@
 {
   "name": "tidybox",
-  "version": "0.1.0",
   "private": true,
   "description": "Capacitor setup for the TidyBox Android app. The app itself (index.html, css/, js/) is in the project root; the workflow copies it into build/www/.",
   "dependencies": {

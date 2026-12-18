@@ -13,6 +13,12 @@ name: Android APK
 on:
   workflow_dispatch:
 
+# The app version, set here only. VERSION_CODE must increase with every release
+# that should install as an update.
+env:
+  VERSION_NAME: "1.1"
+  VERSION_CODE: "10100"
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -45,6 +51,9 @@ jobs:
           # Capacitor packs one folder; the project root can't be it (it holds build/ itself)
           mkdir -p www && cp -r ../index.html ../css ../js ../icons www/
           npx cap add android
+          # app version (env at the top of this file)
+          sed -i "s/versionCode .*/versionCode $VERSION_CODE/; s/versionName .*/versionName \"$VERSION_NAME\"/" android/app/build.gradle
+          grep -q "versionCode $VERSION_CODE" android/app/build.gradle
           # app icon in all sizes, from ../icons/icon-*.png (see icons/README.txt)
           npx capacitor-assets generate --android --assetPath ../icons
           # Let the app find a camera app (package visibility, Android 11+). Without
