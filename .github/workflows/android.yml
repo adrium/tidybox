@@ -1,4 +1,4 @@
-# Builds an installable (debug-signed) Android APK with Capacitor.
+# Builds an installable Android APK with Capacitor.
 # Nothing Android-related is needed locally; build/android/ is generated here
 # from the app (index.html, css/, js/ in the project root) and the Capacitor
 # setup in build/.
@@ -16,8 +16,8 @@ on:
 # The app version, set here only. VERSION_CODE must increase with every release
 # that should install as an update.
 env:
-  VERSION_NAME: "1.1"
-  VERSION_CODE: "10100"
+  VERSION_NAME: "1.2"
+  VERSION_CODE: "10200"
 
 jobs:
   build:
@@ -40,8 +40,9 @@ jobs:
       - uses: android-actions/setup-android@v3   # Android SDK + accepted licenses
         with:
           # The default ('tools platform-tools') fails: Google no longer serves 'tools'.
-          # Gradle downloads the SDK platform and build tools it needs by itself.
-          packages: platform-tools
+          # Gradle downloads the SDK platform it needs by itself; build-tools is
+          # installed here for apksigner, which `cap build` calls to sign the APK.
+          packages: platform-tools build-tools;36.0.0
 
       - name: Install Capacitor
         run: npm install --no-audit --no-fund
@@ -62,29 +63,26 @@ jobs:
           grep -q IMAGE_CAPTURE android/app/src/main/AndroidManifest.xml
           npx cap sync android
 
-      # With the signing secrets set (ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD,
-      # ANDROID_KEY_ALIAS): a release APK signed with your key, so new builds install
-      # as updates and keep the app's data. Without them: a debug APK (new key per run).
+      # With the secret ANDROID_KEYSTORE_BASE64 set: a release APK signed with your
+      # key, so new builds install as updates and keep the app's data. Without it:
+      # a debug APK (new key per run).
+      # The other signing settings are in capacitor.config.json under
+      # android.buildOptions: the key file (build/release.jks; the path there is
+      # relative to build/android), alias and passwords, APK instead of the default AAB,
+      # and apksigner (from build-tools, which isn't on the PATH by itself).
       - name: Build APK
-        working-directory: build/android
         env:
           KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
-          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
         run: |
           if [ -n "$KEYSTORE_BASE64" ]; then
-            echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.jks"
-            ./gradlew assembleRelease --no-daemon \
-              -Pandroid.injected.signing.store.file="$RUNNER_TEMP/release.jks" \
-              -Pandroid.injected.signing.store.password="$KEYSTORE_PASSWORD" \
-              -Pandroid.injected.signing.key.alias="$KEY_ALIAS" \
-              -Pandroid.injected.signing.key.password="$KEYSTORE_PASSWORD"
-            cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/tidybox.apk"
-            rm "$RUNNER_TEMP/release.jks"
+            echo "$KEYSTORE_BASE64" | base64 -d > release.jks
+            PATH="$ANDROID_HOME/build-tools/36.0.0:$PATH" npx cap build android
+            cp android/app/build/outputs/apk/release/app-release-signed.apk "$RUNNER_TEMP/tidybox.apk"
+            rm release.jks
           else
             echo "::warning::No signing key configured, building a debug APK"
-            ./gradlew assembleDebug --no-daemon
-            cp app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/tidybox.apk"
+            (cd android && ./gradlew assembleDebug --no-daemon)
+            cp android/app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/tidybox.apk"
           fi
 
       - uses: actions/upload-artifact@v4

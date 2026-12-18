@@ -111,7 +111,7 @@ async function route() {
     if (!pending) return go('#/', { replace: true }); // e.g. after a reload
     return arg === 'details' && !isReplace() ? showDetails() : showCrop();
   }
-  if (editor.blob && !saving) { editor.clear(); crops.clear(); } // left the crop screens (e.g. Android back)
+  if (editor.blob && !saving) { editor.clear(); crops.clear(); deleteCameraFiles(); } // left the crop screens (e.g. Android back)
   pending = null;
   if (path) setSelecting(false); // selection lives on the home screen only
   if ((path === 'item' || path === 'photo') && arg) {
@@ -363,6 +363,16 @@ let captureFor = null; // null = new items, otherwise the item id whose image is
 
 const IN_APP = !!window.Capacitor?.isNativePlatform?.(); // set by Capacitor's bridge in the app
 
+// In the app, every photo taken with the camera input is saved by Capacitor's
+// WebView into the app's external Pictures folder (Android/data/<app id>/files/
+// Pictures) and never deleted; cancelled shots leave empty files. Only the crops
+// are kept, so the folder is emptied at start and once a photo is saved or
+// discarded. Browsers have no such folder: there this does nothing.
+function deleteCameraFiles() {
+  window.Capacitor?.Plugins?.Filesystem?.rmdir({ path: 'Pictures', directory: 'EXTERNAL', recursive: true })
+    .catch(() => {}); // no folder yet: nothing to delete
+}
+
 async function capture(itemId = null) {
   captureFor = itemId;
   if (!IN_APP) return $('#in-photo').click();
@@ -503,6 +513,7 @@ function finishCrop(message, startHash, depth) {
   editor.clear();
   crops.clear();
   pending = null;
+  deleteCameraFiles();
   toast(message);
   if (location.hash === startHash) history.go(-depth);
   else route();
@@ -757,4 +768,5 @@ function toast(text) {
 if (!store.persisted) console.info('Storage is not marked persistent; the browser may evict data under pressure.');
 
 window.addEventListener('hashchange', route);
+deleteCameraFiles(); // leftovers from an earlier run
 route();

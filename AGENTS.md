@@ -130,6 +130,9 @@ contents is a container). Bulk: `deleteItems` skips non-empty containers;
   `android.media.action.IMAGE_CAPTURE` (workflow step). Without it, Android 11+
   hides camera apps from the app and Capacitor's camera input falls back to the
   photo picker.
+- `@capacitor/filesystem` empties the app's external Pictures folder, where
+  Capacitor's WebView keeps every camera photo (`deleteCameraFiles` in
+  js/app.js: at start and after a photo is saved or discarded).
 
 ## Testing
 
@@ -142,7 +145,7 @@ can be dry-run (Gradle needs the Android SDK).
 
 Android package name: `io.github.adrium.tidybox` (`build/capacitor.config.json`;
 changing it makes Android treat it as a different app). Signing: with the
-repository secrets ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD and
-ANDROID_KEY_ALIAS the workflow builds a release APK signed with that key
-(Gradle's android.injected.signing.* properties); without them a debug APK
+repository secret ANDROID_KEYSTORE_BASE64 the workflow builds a release APK signed with that key
+(`npx cap build android`; key file path, alias, passwords, APK and apksigner
+are in `build/capacitor.config.json` under android.buildOptions); without them a debug APK
 (new key per run, so updates may require reinstalling, which deletes app data).
