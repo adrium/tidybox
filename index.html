@@ -2,8 +2,10 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <!-- No maximum-scale / user-scalable=no: pinch-zoom stays available. -->
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <!-- No maximum-scale / user-scalable=no: pinch-zoom stays available.
+       No viewport-fit=cover: in the Android app, Capacitor then keeps the page
+       out from under the status and navigation bars by itself. -->
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#1f2933">
   <title>TidyBox</title>
   <link rel="icon" href="icons/favicon.svg" type="image/svg+xml">

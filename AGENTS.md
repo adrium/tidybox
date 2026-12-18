@@ -100,6 +100,11 @@ contents is a container). Bulk: `deleteItems` skips non-empty containers;
   that input only opens the library, so the app asks first and uses a second
   input with `capture` for the camera.
 - `@capacitor/app` is installed only for the back button (web view history).
+- Keep `viewport-fit=cover` out of the viewport meta tag. Without it,
+  Capacitor's SystemBars pads the web view so nothing lies under the status
+  or navigation bar; with it, the page is drawn edge-to-edge and sticky or
+  fixed elements (top bar, dialogs) end up under the status bar, where they
+  can't be tapped.
 - The generated Android manifest gets a `<queries>` entry for
   `android.media.action.IMAGE_CAPTURE` (workflow step). Without it, Android 11+
   hides camera apps from the app and Capacitor's camera input falls back to the
