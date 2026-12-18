@@ -202,13 +202,13 @@ $('#btn-sort').onclick = () => {
 
 $('#search').oninput = applySearch;
 
-// Tag chips arrive sorted by count; A–Z reorders them in place.
+// Tag chips arrive sorted by count; "By name" reorders them in place.
 function sortTagChips() {
   const chips = [...$('#tag-filters').querySelectorAll('.chip[data-f]')];
   const n = b => +(b.dataset.n || 0);
   chips.sort(tagSort === 'alpha' ? (a, b) => a.dataset.f.localeCompare(b.dataset.f) : (a, b) => n(b) - n(a));
   $('#tag-filters').append(...chips);
-  $('#btn-sort').textContent = tagSort === 'alpha' ? 'A–Z' : 'Count';
+  $('#btn-sort').textContent = tagSort === 'alpha' ? 'By name:' : 'By count:';
 }
 
 function chipToggle(text, value, count) {

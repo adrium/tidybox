@@ -3,14 +3,15 @@
   --fg: #1f2933;
   --muted: #6b7785;
   --card: #fff;
-  --accent: #2563eb;
+  --accent-primary: #0f766e;   /* the icon's teal */
+  --accent-secondary: #fbbf24; /* the icon's amber label */
   --danger: #c2410c;
   --chip: #e4e8ee;
   --radius: 10px;
   color-scheme: light dark;
 }
 @media (prefers-color-scheme: dark) {
-  :root { --bg: #111418; --fg: #e6e9ed; --muted: #8b95a1; --card: #1b2027; --chip: #2a313a; --accent: #60a5fa; }
+  :root { --bg: #111418; --fg: #e6e9ed; --muted: #8b95a1; --card: #1b2027; --chip: #2a313a; }
 }
 
 * { box-sizing: border-box; }
@@ -35,15 +36,11 @@ button { font: inherit; color: inherit; cursor: pointer; }
   border: 1px solid var(--chip); background: var(--card); color: var(--fg);
 }
 .chip.special { font-weight: 600; }
-.sort-toggle {
-  border: 1px solid var(--chip); background: var(--card); border-radius: 999px;
-  padding: 4px 10px; font-size: .85rem; white-space: nowrap;
-}
 .title-input {
   flex: 1; min-width: 0; font-family: inherit; font-size: 1.2rem; font-weight: 600; line-height: 1.3; color: inherit;
   background: none; border: 0; border-bottom: 1px dashed var(--muted); border-radius: 0; padding: 4px 2px;
 }
-.title-input:focus { outline: none; border-bottom: 2px solid var(--accent); }
+.title-input:focus { outline: none; border-bottom: 2px solid var(--accent-primary); }
 .muted { color: var(--muted); font-size: .9rem; }
 .icon { border: 0; background: none; font-size: 1.3rem; padding: 6px 10px; border-radius: 8px; }
 .icon:hover { background: var(--chip); }
@@ -55,7 +52,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
   border: 0; border-radius: 999px; padding: 6px 12px; background: var(--chip);
   white-space: nowrap; font-size: .9rem;
 }
-.chip[aria-pressed="true"] { background: var(--accent); color: #fff; }
+.chip[aria-pressed="true"] { background: var(--accent-primary); color: #fff; }
 .chip .x { margin-left: 6px; opacity: .7; }
 .chip .n { margin-left: 4px; opacity: .6; font-size: .8em; }
 .suggestions .chip { background: none; outline: 1px dashed var(--muted); }
@@ -66,8 +63,12 @@ button { font: inherit; color: inherit; cursor: pointer; }
 }
 .grid li { position: relative; aspect-ratio: 1; border-radius: 8px; overflow: hidden; background: var(--card); cursor: pointer; }
 .grid img { width: 100%; height: 100%; object-fit: cover; display: block; }
-/* text on pictures sits on semi-transparent dark bands */
-.grid .tags, .grid .tile-top { background: rgba(0,0,0,.5); }
+/* text on pictures: lightly darkened, blurred bands plus a soft text shadow */
+.grid li:not(.no-image) :is(.tags, .tile-top) {
+  background: rgba(0,0,0,.15);
+  -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px);
+  text-shadow: 0 1px 2px rgba(0,0,0,.6);
+}
 .grid .tags {
   position: absolute; left: 0; right: 0; bottom: 0; padding: 4px 6px;
   font-size: .72rem; color: #fff;
@@ -78,9 +79,8 @@ button { font: inherit; color: inherit; cursor: pointer; }
   font-size: .75rem; font-weight: 600; color: #fff;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-/* container name instead of the item's own: lighter, amber like the icon's label, prefixed */
-.grid .tile-top.in-container { font-weight: 400; color: #fbbf24; }
-.grid .tile-top.in-container::before { content: "in: "; opacity: .8; }
+/* container name instead of the item's own: prefixed with "In:" */
+.grid .tile-top.in-container::before { content: "In: "; opacity: .8; }
 .grid li.no-image .tile-top { color: var(--muted); background: none; }
 .grid li.has-badge .tile-top { padding-right: 34px; }
 .selecting .grid .tile-top { padding-left: 34px; }
@@ -89,7 +89,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .fabs { position: fixed; z-index: 3; right: 18px; bottom: calc(18px + env(safe-area-inset-bottom)); display: flex; align-items: center; gap: 12px; }
 .fab {
   width: 64px; height: 64px; border-radius: 50%; border: 0; font-size: 1.7rem;
-  background: var(--accent); color: #fff; box-shadow: 0 4px 14px rgba(0,0,0,.25);
+  background: var(--accent-primary); color: #fff; box-shadow: 0 4px 14px rgba(0,0,0,.25);
 }
 .fab.small { width: 48px; height: 48px; font-size: 1.2rem; background: var(--card); color: var(--fg); }
 
@@ -100,7 +100,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
   margin: 0 14px; padding: 5px 8px; min-height: 44px; cursor: text;
   border: 1px solid var(--chip); border-radius: var(--radius); background: var(--card);
 }
-.tokenfield:focus-within { border-color: var(--accent); }
+.tokenfield:focus-within { border-color: var(--accent-primary); }
 .token-chips { display: contents; }
 .tokenfield .chip { padding: 4px 10px; }
 .tokenfield input {
@@ -111,13 +111,13 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .suggestions { min-height: 34px; align-items: center; }
 .primary {
   display: block; width: calc(100% - 28px); margin: 8px 14px 0; padding: 12px; border: 0; border-radius: var(--radius);
-  background: var(--accent); color: #fff; font-weight: 600;
+  background: var(--accent-primary); color: #fff; font-weight: 600;
 }
 .primary-sm {
-  padding: 8px 16px; border: 0; border-radius: 999px; background: var(--accent); color: #fff; font-weight: 600;
+  padding: 8px 16px; border: 0; border-radius: 999px; background: var(--accent-primary); color: #fff; font-weight: 600;
 }
 .primary-sm:disabled { opacity: .4; cursor: default; }
-.link { border: 0; background: none; color: var(--accent); font-weight: 600; padding: 4px 8px; }
+.link { border: 0; background: none; color: var(--accent-primary); font-weight: 600; padding: 4px 8px; }
 /* Fixed two-line height: the text changes while drawing, the photo must not shift. */
 .hint { margin: 0; padding: 0 14px; color: var(--muted); font-size: .9rem; line-height: 1.35; height: 2.7em; overflow: hidden; }
 
@@ -132,7 +132,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .grid li.no-image .tags { color: var(--muted); background: none; text-align: center; }
 .count-badge {
   position: absolute; top: 5px; right: 5px; z-index: 2; min-width: 22px; height: 22px; padding: 0 6px;
-  border-radius: 11px; background: #0f766e; color: #fff; font-size: .75rem; font-weight: 700;
+  border-radius: 11px; background: var(--accent-primary); color: #fff; font-size: .75rem; font-weight: 700;
   display: flex; align-items: center; justify-content: center; box-shadow: 0 1px 3px rgba(0,0,0,.3);
 }
 .count-badge::before { content: "📦"; font-size: .7rem; margin-right: 3px; }
@@ -195,16 +195,16 @@ button { font: inherit; color: inherit; cursor: pointer; }
   width: 100%; display: flex; align-items: center; gap: 12px; padding: 8px 4px;
   border: 0; border-bottom: 1px solid var(--chip); background: none; text-align: left;
 }
-.picker-row.current { background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.picker-row.current { background: color-mix(in srgb, var(--accent-primary) 10%, transparent); }
 .picker-thumb {
   width: 44px; height: 44px; flex: none; border-radius: 8px; object-fit: cover;
   display: inline-flex; align-items: center; justify-content: center; background: var(--chip); font-size: 1.2rem;
 }
-.picker-thumb.add { background: var(--accent); color: #fff; font-size: 1.6rem; }
+.picker-thumb.add { background: var(--accent-primary); color: #fff; font-size: 1.6rem; }
 .picker-text { display: flex; flex-direction: column; min-width: 0; flex: 1; }
 .picker-text > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .picker-text small { color: var(--muted); }
-.picker-check { color: var(--accent); font-weight: 700; }
+.picker-check { color: var(--accent-primary); font-weight: 700; }
 .picker-empty { color: var(--muted); padding: 24px 4px; text-align: center; }
 
 /* home: selection mode */
@@ -215,9 +215,10 @@ button { font: inherit; color: inherit; cursor: pointer; }
   content: ""; position: absolute; top: 6px; left: 6px; z-index: 2; width: 22px; height: 22px; border-radius: 50%;
   border: 2px solid #fff; background: rgba(0,0,0,.25); box-shadow: 0 1px 3px rgba(0,0,0,.4);
 }
-.selecting .grid li.selected { outline: 3px solid var(--accent); outline-offset: -3px; }
+/* outside the tile: inside, the blurred bands would be painted over it */
+.selecting .grid li.selected { outline: 3px solid var(--accent-primary); }
 .selecting .grid li.selected::after {
-  content: "✓"; background: var(--accent); color: #fff; font-size: 14px; font-weight: 700;
+  content: "✓"; background: var(--accent-primary); color: #fff; font-size: 14px; font-weight: 700;
   display: flex; align-items: center; justify-content: center;
 }
 .select-actions {
@@ -290,7 +291,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 }
 .spinner {
   width: 20px; height: 20px; border-radius: 50%;
-  border: 3px solid var(--chip); border-top-color: var(--accent); animation: spin .8s linear infinite;
+  border: 3px solid var(--chip); border-top-color: var(--accent-primary); animation: spin .8s linear infinite;
 }
 @keyframes spin { to { transform: rotate(360deg); } }
 

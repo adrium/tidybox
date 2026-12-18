@@ -77,13 +77,15 @@ contents is a container). Bulk: `deleteItems` skips non-empty containers;
 ## Screens and routes (hash routing keeps the Android back button working)
 
 - `#/` home (everything above the grid stays pinned while scrolling): search (names + tags), filters (row 1: All, Containers, Items,
-  Orphaned = in no container and not a container itself, Untagged; row 2: the tag order toggle Count/A–Z (bold), then the tags),
+  Orphaned = in no container and not a container itself, Untagged; row 2: the tag order toggle "By count:"/"By name:" (bold), then the tags),
   selection mode (Move…, Unpack, Delete; the top row then reads: number selected,
   search, All/None, Cancel; selected items stay visible whatever the search
   or filter until the selection ends). Each tile shows its tags at the
-  bottom and at the top its container's name ("in: …", amber #fbbf24 like the
-  icon's label), or its own name if it isn't in a container. Count badges use
-  the icon's teal #0f766e.
+  bottom and at the top its container's name ("In: …", white like names),
+  or its own name if it isn't in a container.
+- Colours: --accent-primary (#0f766e, the icon's teal) and --accent-secondary
+  (#fbbf24, the icon's amber label) in css/app.css; use them, not new blues.
+  The rect editor takes --accent-primary too (falls back to the same teal).
 - `#/new` step 1: draw rectangles on the captured photo. Rectangles are
   selected by tapping their edges (inside is click-through; dragging an edge
   does nothing), resized via corner handles that sit diagonally outside the

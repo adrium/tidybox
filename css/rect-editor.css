@@ -7,12 +7,13 @@
   --hit: calc(40px / var(--z));    /* touch target of corners */
   --off: calc(32px / var(--z));    /* handles and × sit this far outside the frame,
                                       so the finger doesn't cover the area */
-  --accent-re: #3b82f6;
+  --accent-re: var(--accent-primary, #0f766e);   /* the app's accent, if it has one */
   display: flex; justify-content: center;
   padding: var(--pad);
   touch-action: pinch-zoom;  /* 1 finger = ours, 2 fingers = browser zoom/pan */
   user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
   cursor: crosshair;
+  -webkit-tap-highlight-color: transparent;   /* no flash on tapped edges and handles (mobile) */
 }
 .re-frame { position: relative; line-height: 0; max-width: 100%; }
 .re-frame img {
@@ -25,12 +26,12 @@
   position: absolute; pointer-events: none;
   outline: calc(2px / var(--z)) solid rgba(255, 255, 255, .9);
   box-shadow: 0 0 0 calc(3px / var(--z)) rgba(0, 0, 0, .35);
-  background: rgba(59, 130, 246, .08);
+  background: color-mix(in srgb, var(--accent-re) 8%, transparent);
 }
 .re-box.sel {
   z-index: 1;   /* only so the selected box's handles stay on top */
   outline-color: var(--accent-re);
-  background: rgba(59, 130, 246, .18);
+  background: color-mix(in srgb, var(--accent-re) 18%, transparent);
 }
 .re-box > [data-role] { position: absolute; pointer-events: auto; }
 
