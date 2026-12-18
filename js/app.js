@@ -43,7 +43,9 @@ let filter = null;
 // Home selection mode
 let selecting = false;
 const selected = new Set();   // item ids
-let shownItems = [];          // items currently on the home grid
+let gridItems = [];           // items on the home grid (filter applied; search only hides tiles)
+let shownItems = [];          // the visible ones among them
+let homeHasItems = false;     // for the empty-grid message
 
 // Tag order on the home screen: 'count' (most used first) or 'alpha'. Remembered per device.
 let tagSort = 'count';
@@ -135,20 +137,29 @@ async function showHome() {
     ...labels.map(l => chipToggle(l.name, l.name, l.count)),
   );
 
-  const q = $('#search').value.trim().toLowerCase();
   const special = SPECIAL[filter];
-  const shown = items.filter(it =>
-    (!special || special.test(it)) &&
-    (!q || displayName(it).toLowerCase().includes(q) || it.labels.some(l => l.includes(q))));
-  shownItems = shown;
+  gridItems = items.filter(it => !special || special.test(it));
+  homeHasItems = items.length > 0 || !!filter;
+  $('#grid').replaceChildren(...gridItems.map(tile));
+  applySearch();
+  $('#view-gallery').hidden = false;
+}
 
-  $('#grid').replaceChildren(...shown.map(tile));
+// Search only hides and shows the tiles already on the grid: no database
+// reads and no new images, so nothing reloads (or flickers) while typing.
+function applySearch() {
+  const q = $('#search').value.trim().toLowerCase();
+  const tiles = $('#grid').children;
+  shownItems = gridItems.filter((it, i) => {
+    const match = !q || displayName(it).toLowerCase().includes(q) || it.labels.some(l => l.includes(q));
+    tiles[i].hidden = !match;
+    return match;
+  });
   updateSelectionUi();
-  $('#empty').hidden = shown.length > 0;
-  $('#empty').textContent = items.length || filter || q
+  $('#empty').hidden = shownItems.length > 0;
+  $('#empty').textContent = homeHasItems || q
     ? 'Nothing matches.'
     : 'Nothing saved yet. Take a photo, then mark the items you want to keep.';
-  $('#view-gallery').hidden = false;
 }
 
 function tile(item) {
@@ -174,7 +185,7 @@ $('#btn-sort').onclick = () => {
   showHome();
 };
 
-$('#search').oninput = () => showHome();
+$('#search').oninput = applySearch;
 
 function chipToggle(text, value, count) {
   const b = el('button', { className: 'chip', type: 'button', textContent: text });
