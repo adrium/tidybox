@@ -6,13 +6,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#1f2933">
   <title>TidyBox</title>
-  <link rel="icon" href="data:,">
+  <link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <script>
     // Cache-proof loading: every stylesheet and JS module is requested with
     // ?v=VERSION, so a browser can never mix files of two versions.
     // Bump VERSION whenever any file under css/ or js/ changes.
     (() => {
-      const VERSION = '16';
+      const VERSION = '17';
       const modules = ['app.js', 'store/index.js', 'store/idb-store.js', 'image.js',
         'rect-editor.js', 'label-input.js', 'container-picker.js', 'dialog.js'];
       // An import map rewrites the imports inside the modules as well.

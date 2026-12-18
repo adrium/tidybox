@@ -30,14 +30,16 @@ by GitHub Pages from the repository root.
     js/image.js               UrlPool (object URLs), LazyImages (list images)
     js/store/index.js         storage interface (documented there)
     js/store/idb-store.js     IndexedDB implementation
+    icons/                    app icon: favicon, iPhone icon, Android icon sources
+                              (see icons/README.txt)
     build/                    Capacitor setup only: package.json, capacitor.config.json
                               (webDir www = build/www/, filled by the workflow)
     .github/workflows/android.yml   builds the APK (must stay in .github/workflows)
     AGENTS.md                 this file
 
 The app files must stay in the root (GitHub Pages). Capacitor can't pack the
-root itself (it contains build/), so the workflow copies index.html, css/ and
-js/ into build/www/ before `cap sync`. A new top-level app file or folder must
+root itself (it contains build/), so the workflow copies index.html, css/,
+js/ and icons/ into build/www/ before `cap sync`. A new top-level app file or folder must
 be added to that copy step.
 
 ## Must-follow conventions
@@ -61,9 +63,12 @@ be added to that copy step.
   longest side ≤ 800 px. No thumbnails: lists show the image cropped by CSS,
   loaded lazily (`LazyImages`). The original photo is never stored.
 
-## Data model (IndexedDB `tidybox`, version 1 = first release)
+## Data model (IndexedDB `tidybox`, version 3 = first release)
 
-- `items`: `{ id, createdAt, name, labels: string[] (lowercase, sorted),
+The first release starts at version 3 so databases from development versions
+keep working; the table holding items is therefore still called `photos`.
+
+- `photos` (items): `{ id, createdAt, name, labels: string[] (lowercase, sorted),
   hasImage, width, height, containerId|null, itemCount }`; indexes `labels`
   (multi-entry), `createdAt`, `containerId`.
 - `images`: `{ id, bytes, type }`; no record for items without an image.
@@ -101,6 +106,10 @@ contents is a container). Bulk: `deleteItems` skips non-empty containers;
   that input only opens the library, so the app asks first and uses a second
   input with `capture` for the camera.
 - `@capacitor/app` is installed only for the back button (web view history).
+- The generated Android manifest gets a `<queries>` entry for
+  `android.media.action.IMAGE_CAPTURE` (workflow step). Without it, Android 11+
+  hides camera apps from the app and Capacitor's camera input falls back to the
+  photo picker.
 
 ## Testing
 

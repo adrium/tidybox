@@ -43,8 +43,14 @@ jobs:
       - name: Generate the Android project
         run: |
           # Capacitor packs one folder; the project root can't be it (it holds build/ itself)
-          mkdir -p www && cp -r ../index.html ../css ../js www/
+          mkdir -p www && cp -r ../index.html ../css ../js ../icons www/
           npx cap add android
+          # app icon in all sizes, from ../icons/icon-*.png (see icons/README.txt)
+          npx capacitor-assets generate --android --assetPath ../icons
+          # Let the app find a camera app (package visibility, Android 11+). Without
+          # this, the camera input silently falls back to the photo picker.
+          sed -i 's#</manifest>#    <queries>\n        <intent><action android:name="android.media.action.IMAGE_CAPTURE" /></intent>\n    </queries>\n</manifest>#' android/app/src/main/AndroidManifest.xml
+          grep -q IMAGE_CAPTURE android/app/src/main/AndroidManifest.xml
           npx cap sync android
 
       # With the signing secrets set (ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD,
