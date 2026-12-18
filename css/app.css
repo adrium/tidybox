@@ -162,6 +162,19 @@ button { font: inherit; color: inherit; cursor: pointer; }
   display: inline-flex; align-items: center; justify-content: center; background: var(--chip);
 }
 .mini-thumb.placeholder { font-size: 1.1rem; }
+
+/* item of the day: slim banner above the grid (hidden while selecting) */
+.daily {
+  display: flex; align-items: center; gap: 4px; margin: 2px 14px 4px; padding: 6px 2px 6px 6px;
+  border: 2px solid var(--accent-secondary); border-radius: var(--radius);
+  background: color-mix(in srgb, var(--accent-secondary) 12%, var(--card));
+}
+.daily .mini-thumb { width: 64px; height: 64px; border-radius: 8px; }
+.selecting .daily { display: none; }
+.daily-open { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; border: 0; background: none; padding: 0; text-align: left; }
+.daily-text { display: flex; flex-direction: column; min-width: 0; }
+.daily-text small { color: var(--accent-primary); font-size: .7rem; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; }
+.daily-text span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .contents { padding: 16px 14px 0; }
 .contents h2 { font-size: 1rem; margin: 0 0 8px; }
 #contents-list { margin: 0; padding: 0; } /* a .grid; the section already has the side padding */

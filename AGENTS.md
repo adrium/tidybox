@@ -83,6 +83,11 @@ contents is a container). Bulk: `deleteItems` skips non-empty containers;
   or filter until the selection ends). Each tile shows its tags at the
   bottom and at the top its container's name ("In: …", white like names),
   or its own name if it isn't in a container.
+- Item of the day: slim banner above the grid, shown whatever the filter
+  (hidden while selecting) once there are 12+ items that contain nothing.
+  Pick: those items sorted by their (random UUID) id,
+  index = local day number % count; computed only when home is drawn.
+  × hides it for 4 hours, in memory only.
 - Colours: --accent-primary (#0f766e, the icon's teal) and --accent-secondary
   (#fbbf24, the icon's amber label) in css/app.css; use them, not new blues.
   The rect editor takes --accent-primary too (falls back to the same teal).

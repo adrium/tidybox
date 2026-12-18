@@ -18,6 +18,8 @@ import { showDialog } from './dialog.js';
 const JPEG_QUALITY = 0.8;
 const MAX_IMAGE_SIZE = 800;     // longest side of stored images, px (cropped from the full-resolution photo)
 const STEP_TIMEOUT = 20000;     // ms before a save step is reported as stuck
+const DAILY_MIN_ITEMS = 12;     // item of the day only with at least this many items
+const DAILY_SNOOZE = 4 * 3600e3; // × hides the item of the day this long (ms)
 
 const $ = sel => document.querySelector(sel);
 const el = (tag, props = {}, ...children) => {
@@ -137,9 +139,39 @@ async function showHome() {
   sortTagChips();
 
   gridItems = all;
+  renderDaily(all);
   $('#grid').replaceChildren(...gridItems.map(it => tile(it)));
   applySearch();
   $('#view-gallery').hidden = false;
+}
+
+// ---------- item of the day ----------
+
+let dailyShowAfter = 0; // 0: shown; × sets it 4 hours ahead (not persisted, a restart shows it again)
+
+// Days since 1970 by the local calendar: changes at the user's midnight.
+function dayNumber(d = new Date()) {
+  return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86400000;
+}
+
+// Shown above the grid whatever the filter. Only plain items take part
+// (not containers). They're walked through in a fixed shuffled order, one per
+// day: ids are random UUIDs, so sorting by id is a fair shuffle.
+function renderDaily(all) {
+  const box = $('#daily');
+  const pool = all.filter(it => !it.itemCount);
+  box.hidden = pool.length < DAILY_MIN_ITEMS || Date.now() < dailyShowAfter;
+  if (box.hidden) return;
+  pool.sort((a, b) => a.id.localeCompare(b.id)); // ids are hex and hyphens only: same order everywhere
+  const item = pool[dayNumber() % pool.length];
+  box.replaceChildren(
+    el('button', { type: 'button', className: 'daily-open', onclick: () => go(itemHash(item.id)) },
+      thumbEl(item, 'mini-thumb'),
+      el('span', { className: 'daily-text' },
+        el('small', { textContent: 'Item of the day' }),
+        el('span', { textContent: item.labels.join(' · ') || displayName(item) }))), // name if untagged
+    el('button', { type: 'button', className: 'icon', ariaLabel: 'Hide for 4 hours', title: 'Hide for 4 hours', textContent: '×',
+      onclick: () => { dailyShowAfter = Date.now() + DAILY_SNOOZE; box.hidden = true; } }));
 }
 
 // Filters and search only hide and show the tiles already on the grid: no
