@@ -89,11 +89,12 @@
   box-shadow: 0 1px 4px rgba(0, 0, 0, .4); cursor: move;
 }
 
-.re-tag {                         /* inside the top-left corner, clear of the handles */
-  position: absolute; left: 0; top: 0;
-  max-width: 100%;
+.re-tag {                         /* outside, above the top-left corner: the region stays uncovered */
+  position: absolute; left: 0; bottom: 100%;
+  max-width: calc(50% - 16px / var(--z));   /* stops short of the × in the middle */
+  margin-bottom: calc(2px / var(--z));       /* clear of the frame's outline */
   padding: calc(1px / var(--z)) calc(6px / var(--z));
-  background: rgba(0, 0, 0, .6); color: #fff; border-radius: 0 0 calc(4px / var(--z)) 0;
+  background: rgba(0, 0, 0, .6); color: #fff; border-radius: calc(4px / var(--z)) calc(4px / var(--z)) 0 0;
   font: 600 calc(11px / var(--z))/1.5 system-ui, sans-serif;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   pointer-events: none;

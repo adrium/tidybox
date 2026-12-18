@@ -280,11 +280,13 @@ export class RectEditor {
     }
   }
 
+  // The box markup is parsed once; every further box is a copy of it.
+  static #proto = null;
+
   #createBox(id) {
-    const box = document.createElement('div');
-    box.className = 're-box';
-    box.dataset.id = id;
-    box.innerHTML = `
+    const proto = RectEditor.#proto ??= Object.assign(document.createElement('div'), {
+      className: 're-box',
+      innerHTML: `
       <div class="re-edge t" data-role="edge"></div>
       <div class="re-edge b" data-role="edge"></div>
       <div class="re-edge l" data-role="edge"></div>
@@ -295,7 +297,10 @@ export class RectEditor {
       <div class="re-corner nw" data-role="corner" data-corner="nw"></div>
       <div class="re-corner ne" data-role="corner" data-corner="ne"></div>
       <div class="re-corner sw" data-role="corner" data-corner="sw"></div>
-      <div class="re-corner se" data-role="corner" data-corner="se"></div>`;
+      <div class="re-corner se" data-role="corner" data-corner="se"></div>`,
+    });
+    const box = proto.cloneNode(true);
+    box.dataset.id = id;
     return box;
   }
 }

@@ -86,13 +86,15 @@ export async function pickContainer({ store, currentId = null, excludeId = null,
       return el('li', {}, el('button', { type: 'button', className: `picker-row ${extraClass}`, onclick }, ...content));
     }
 
+    let exact = null; // container named exactly like the search
+
     function render() {
       const q = search.value.trim().toLowerCase();
       const matches = candidates.filter(it =>
         !q || displayName(it).toLowerCase().includes(q) || it.labels.some(l => l.includes(q)));
-      const exact = candidates.some(it => displayName(it).toLowerCase() === q);
+      exact = q ? candidates.find(it => displayName(it).toLowerCase() === q) : null;
       const rows = [];
-      if (q && !exact) {
+      if (q) { // always offered, even when a container already has this name
         rows.push(row([el('span', { className: 'picker-thumb add', textContent: '+' }),
           el('span', { className: 'picker-text' },
             el('strong', { textContent: `Create “${search.value.trim()}”` }),
@@ -123,7 +125,9 @@ export async function pickContainer({ store, currentId = null, excludeId = null,
     search.onkeydown = e => {
       if (e.key !== 'Enter') return;
       e.preventDefault();
-      list.querySelector('.picker-row')?.click(); // first row: create, or best match
+      // an existing container with exactly this name wins over creating a duplicate
+      if (exact) close({ id: exact.id, created: false });
+      else list.querySelector('.picker-row')?.click(); // first row: create, or best match
     };
 
     render();
