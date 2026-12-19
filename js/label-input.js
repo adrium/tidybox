@@ -25,7 +25,7 @@ export function createLabelInput(root, { getLabels, setLabels, knownLabels }) {
   const field = Object.assign(document.createElement('form'), { className: 'tokenfield', autocomplete: 'off' });
   const input = Object.assign(document.createElement('input'), {
     type: 'text', enterKeyHint: 'done', autocapitalize: 'none', spellcheck: false,
-    ariaLabel: 'Tags, separated by commas',
+    placeholder: 'Tags, comma to add', ariaLabel: 'Tags, separated by commas',
   });
   const sugg = Object.assign(document.createElement('div'), { className: 'chips scroll suggestions' });
   // chips get their own wrapper (display: contents) so the input is never
@@ -37,6 +37,20 @@ export function createLabelInput(root, { getLabels, setLabels, knownLabels }) {
   field.addEventListener('click', e => { if (e.target === field) input.focus(); });
 
   const norm = s => s.trim().toLowerCase();
+
+  // Chips (tags and suggestions) never take the focus themselves (pointerdown is
+  // cancelled). If a text field has the focus (keyboard open), a chip's click
+  // moves it to this field's input, so the focus is in the field being worked
+  // on, never in one scrolled away (the browser would scroll back to it).
+  // Without a focused text field nothing gets focused: tapping chips doesn't
+  // open the phone keyboard, and moving the focus never closes it. Focusing on
+  // click, not pointerdown: only then is a touch a user action, which phones
+  // require for the keyboard.
+  const noFocus = e => e.preventDefault();
+  const focusHere = () => {
+    const a = document.activeElement;
+    if (a !== input && a?.matches('input, textarea')) input.focus({ preventScroll: true });
+  };
 
   function add(raw) {
     const labels = [...getLabels()];
@@ -52,14 +66,13 @@ export function createLabelInput(root, { getLabels, setLabels, knownLabels }) {
 
   async function refresh() {
     const labels = getLabels();
-    input.placeholder = labels.length ? 'more, comma…' : 'Tags, separated by commas';
     chips.replaceChildren(...labels.map(name => {
       const b = Object.assign(document.createElement('button'), {
         type: 'button', className: 'chip', title: 'Remove', textContent: name,
       });
       b.append(Object.assign(document.createElement('span'), { className: 'x', textContent: '×' }));
-      b.onpointerdown = e => e.preventDefault(); // keep focus in the input (no blur → no rebuild mid-tap)
-      b.onclick = () => { setLabels(getLabels().filter(l => l !== name)); refresh(); };
+      b.onpointerdown = noFocus; // no blur → no rebuild mid-tap
+      b.onclick = () => { focusHere(); setLabels(getLabels().filter(l => l !== name)); refresh(); };
       return b;
     }));
 
@@ -70,9 +83,8 @@ export function createLabelInput(root, { getLabels, setLabels, knownLabels }) {
       const b = Object.assign(document.createElement('button'), {
         type: 'button', className: 'chip', textContent: `+ ${name}`,
       });
-      // pointerdown + preventDefault keeps the keyboard open on phones
-      b.onpointerdown = e => e.preventDefault();
-      b.onclick = () => add(name);
+      b.onpointerdown = noFocus;
+      b.onclick = () => { focusHere(); add(name); };
       return b;
     }));
   }

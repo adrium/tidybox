@@ -124,6 +124,10 @@ contents is a container). Bulk: `deleteItems` skips non-empty containers;
   them doesn't blur the input. Suggestions: tags added this session first (in
   memory), then most used; all tag fields refresh together (found via the
   `.tokenfield` selector, `field.refreshTags`).
+  Chips never take the focus; if a text field is focused, a chip tap moves
+  the focus to its own tag field, otherwise nothing is focused (the phone
+  keyboard neither opens nor closes). On the item screen the tag input has a
+  scroll-margin-bottom, so focusing it also reveals the suggestions and Save.
 - Photo input: browsers get one input without `capture` (phones show a
   camera/library menu). In the Capacitor app (`window.Capacitor.isNativePlatform()`)
   that input only opens the library, so the app asks first and uses a second

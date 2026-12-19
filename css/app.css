@@ -114,6 +114,10 @@ button { font: inherit; color: inherit; cursor: pointer; }
   display: block; width: calc(100% - 28px); margin: 8px 14px 0; padding: 12px; border: 0; border-radius: var(--radius);
   background: var(--accent-primary); color: #fff; font-weight: 600;
 }
+/* Item screen: when the tag input is scrolled into view (keyboard opening),
+   the browser only reveals the input itself. This margin reveals the three
+   rows below it too: the rest of the field, the suggestions and Save. */
+#photo-labels input { scroll-margin-bottom: 125px; }
 .primary-sm {
   padding: 8px 16px; border: 0; border-radius: 999px; background: var(--accent-primary); color: #fff; font-weight: 600;
 }
