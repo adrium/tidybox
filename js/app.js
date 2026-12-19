@@ -597,7 +597,7 @@ function renderContainers() {
 
 async function chooseContainer(rects) {
   const ids = new Set(rects.map(r => r.containerId ?? null));
-  const result = await pickContainer({ store, currentId: ids.size === 1 ? [...ids][0] : null, displayName, imageEl: thumbEl });
+  const result = await pickContainer({ store, currentId: ids.size === 1 ? [...ids][0] : undefined, displayName, imageEl: thumbEl });
   if (result === undefined) return;
   for (const r of rects) r.containerId = result?.id ?? null;
   lastContainerId = result?.id ?? null;
@@ -688,7 +688,7 @@ async function reloadItem() {
 
 $('#container-change').onclick = async () => {
   const item = current;
-  const result = await pickContainer({ store, currentId: item.containerId, excludeIds: [item.id], displayName, imageEl: thumbEl });
+  const result = await pickContainer({ store, currentId: item.containerId ?? null, excludeIds: [item.id], displayName, imageEl: thumbEl });
   if (result === undefined) return;
   setBusy('Moving…');
   try {

@@ -217,6 +217,8 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .picker-text > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .picker-text small { color: var(--muted); }
 .picker-check { color: var(--accent-primary); font-weight: 700; }
+.picker-divider { height: 3px; background: color-mix(in srgb, var(--fg) 30%, transparent); } /* a thick line; the row above it drops its own */
+.picker-list li:has(+ .picker-divider) .picker-row { border-bottom: 0; }
 .picker-empty { color: var(--muted); padding: 24px 4px; text-align: center; }
 
 /* home: selection mode */

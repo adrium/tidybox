@@ -25,7 +25,7 @@ by GitHub Pages from the repository root.
     js/app.js                 routing, screens, actions
     js/rect-editor.js         rectangle drawing/editing on a photo; crop + preview
     js/label-input.js         tag field (chips + input) with suggestions
-    js/container-picker.js    full-screen container chooser
+    js/container-picker.js    full-screen container chooser (order: see its header)
     js/dialog.js              modal choice dialog (showDialog)
     js/image.js               LazyImages: item images, cached by item id
     js/store/index.js         storage interface (documented there)
