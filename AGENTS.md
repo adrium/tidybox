@@ -79,7 +79,8 @@ contents is a container). Bulk: `deleteItems` skips non-empty containers;
 ## Screens and routes (hash routing keeps the Android back button working)
 
 - `#/` home (everything above the grid stays pinned while scrolling): search (names + tags), filters (row 1: All, Containers, Items,
-  Orphaned = in no container and not a container itself, Untagged; row 2: the tag order toggle "By count:"/"By name:" (bold), then the tags),
+  Orphaned = in no container and not a container itself, Untagged (not containers either); row 2: the tag order button cycling
+  "▼ by count:", "▲ by name:", "▼ by name:", "▲ by count:" (bold, session only), then the tags),
   selection mode (Move…, Unpack, Delete; the top row then reads: number selected,
   search, All/None, Cancel; selected items stay visible whatever the search
   or filter until the selection ends). Each tile shows its tags at the

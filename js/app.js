@@ -38,7 +38,7 @@ const SPECIAL = {
   ':containers': { label: 'Containers', test: it => it.itemCount > 0 },
   ':items': { label: 'Items', test: it => it.itemCount === 0 },
   ':orphaned': { label: 'Orphaned', test: it => !it.containerId && it.itemCount === 0 }, // loose items, not containers
-  ':untagged': { label: 'Untagged', test: it => it.labels.length === 0 },
+  ':untagged': { label: 'Untagged', test: it => it.labels.length === 0 && it.itemCount === 0 }, // not containers
 };
 let filter = null;
 
@@ -48,9 +48,15 @@ const selected = new Set();   // item ids
 let gridItems = [];           // all items, one tile each; filter and search only hide tiles
 let shownItems = [];          // the visible ones among them
 
-// Tag order on the home screen: 'count' (most used first) or 'alpha'. Remembered per device.
-let tagSort = 'count';
-try { tagSort = localStorage.getItem('tidybox.tagSort') === 'alpha' ? 'alpha' : 'count'; } catch { /* storage unavailable */ }
+// Tag order on the home screen; the button steps through them. Kept for the
+// session only. ▼ = large to small (most used first, Z–A), ▲ = the reverse.
+const TAG_SORTS = [
+  { label: '▼ by count:', by: 'count', dir: -1 }, // default
+  { label: '▲ by name:', by: 'name', dir: 1 },
+  { label: '▼ by name:', by: 'name', dir: -1 },
+  { label: '▲ by count:', by: 'count', dir: 1 },
+];
+let tagSort = 0;
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 /** Default name for a new item, e.g. "16 Dec 2026, 22:18". */
@@ -226,20 +232,21 @@ function tile(item, ownName = false) {
 }
 
 $('#btn-sort').onclick = () => {
-  tagSort = tagSort === 'alpha' ? 'count' : 'alpha';
-  try { localStorage.setItem('tidybox.tagSort', tagSort); } catch { /* ignore */ }
+  tagSort = (tagSort + 1) % TAG_SORTS.length;
   sortTagChips(); // reorders the chips only; the grid stays as it is
 };
 
 $('#search').oninput = applySearch;
 
-// Tag chips arrive sorted by count; "By name" reorders them in place.
+// Reorders the tag chips in place; equal counts stay A–Z.
 function sortTagChips() {
+  const { label, by, dir } = TAG_SORTS[tagSort];
   const chips = [...$('#tag-filters').querySelectorAll('.chip[data-f]')];
-  const n = b => +(b.dataset.n || 0);
-  chips.sort(tagSort === 'alpha' ? (a, b) => a.dataset.f.localeCompare(b.dataset.f) : (a, b) => n(b) - n(a));
+  const name = (a, b) => a.dataset.f.localeCompare(b.dataset.f);
+  const count = (a, b) => (+(a.dataset.n || 0) - +(b.dataset.n || 0)) * dir || name(a, b);
+  chips.sort(by === 'name' ? (a, b) => name(a, b) * dir : count);
   $('#tag-filters').append(...chips);
-  $('#btn-sort').textContent = tagSort === 'alpha' ? 'By name:' : 'By count:';
+  $('#btn-sort').textContent = label;
 }
 
 function chipToggle(text, value, count) {
