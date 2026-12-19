@@ -430,14 +430,14 @@ function updateCropUi() {
     save.textContent = n ? 'Use area' : 'Use whole photo';
     $('#crop-hint').textContent = n
       ? 'Drag corners to resize, ✥ below to move. × to use the whole photo.'
-      : 'Optional: drag across the photo to use only a part of it.';
+      : 'Optional: drag across the photo, or put two fingers on opposite corners, to use a part.';
     return;
   }
   save.disabled = n === 0;
   save.textContent = n ? `Next (${n})` : 'Next';
   $('#crop-hint').textContent = n
-    ? 'Tap a region’s edge to select it. Drag corners to resize, ✥ below to move.'
-    : 'Drag across the photo to mark an item, then tap Next.';
+    ? 'Drag or use two fingers to add more. Tap an edge to select, drag corners to resize.'
+    : 'Drag across the photo, or put two fingers on opposite corners, to mark an item.';
 }
 
 editor.onChange = rects => {
@@ -551,11 +551,12 @@ async function showDetails() {
 
   detailRows = rects.map((r, i) => {
     r.containerId ??= lastContainerId;
+    r.labels ??= [];
     const containerBtn = el('button', { type: 'button', className: 'container-btn', onclick: () => chooseContainer([r]) });
     const tagsRoot = el('div', { className: 'details-tags' });
     const tags = createLabelInput(tagsRoot, {
       getLabels: () => r.labels,
-      setLabels: labels => editor.setLabels(r.id, labels),
+      setLabels: labels => { r.labels = labels; },
       knownLabels,
     });
     const row = el('li', { className: 'details-row' },

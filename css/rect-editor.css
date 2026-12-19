@@ -7,10 +7,12 @@
   --hit: calc(40px / var(--z));    /* touch target of corners */
   --off: calc(32px / var(--z));    /* handles and × sit this far outside the frame,
                                       so the finger doesn't cover the area */
-  --accent-re: var(--accent-primary, #0f766e);   /* the app's accent, if it has one */
+  /* the app's accents if it has them; otherwise white on black, blue on black */
+  --accent-re: var(--accent-primary, #000);           /* boxes: halo, number */
+  --accent-re-sel: var(--accent-secondary, #3b82f6);  /* the selected box: line, handles, ✥ */
   display: flex; justify-content: center;
   padding: var(--pad);
-  touch-action: pinch-zoom;  /* 1 finger = ours, 2 fingers = browser zoom/pan */
+  touch-action: none;  /* all touch gestures here are ours (two fingers draw); no pinch-zoom */
   user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
   cursor: crosshair;
   -webkit-tap-highlight-color: transparent;   /* no flash on tapped edges and handles (mobile) */
@@ -24,14 +26,17 @@
 
 .re-box {
   position: absolute; pointer-events: none;
-  outline: calc(2px / var(--z)) solid rgba(255, 255, 255, .9);
-  box-shadow: 0 0 0 calc(3px / var(--z)) rgba(0, 0, 0, .35);
+  /* a line with a thin halo outside, so a frame shows on light and dark photos
+     alike: white on teal; the selected one amber on dark */
+  outline: calc(2px / var(--z)) solid #fff;
+  box-shadow: 0 0 0 calc(3px / var(--z)) var(--accent-re);
   background: color-mix(in srgb, var(--accent-re) 8%, transparent);
 }
 .re-box.sel {
   z-index: 1;   /* only so the selected box's handles stay on top */
-  outline-color: var(--accent-re);
-  background: color-mix(in srgb, var(--accent-re) 18%, transparent);
+  outline-color: var(--accent-re-sel);
+  box-shadow: 0 0 0 calc(3px / var(--z)) rgba(0, 0, 0, .35);
+  background: color-mix(in srgb, var(--accent-re-sel) 18%, transparent);
 }
 .re-box > [data-role] { position: absolute; pointer-events: auto; }
 
@@ -51,13 +56,13 @@
 .re-corner::before {           /* thin line from the handle to its corner */
   content: ""; position: absolute; left: 50%; top: 50%;
   width: calc(var(--off) * 1.4142); height: calc(2px / var(--z)); margin-top: calc(-1px / var(--z));
-  background: var(--accent-re); transform-origin: 0 50%;
+  background: var(--accent-re-sel); transform-origin: 0 50%;
 }
 .re-corner::after {
   content: ""; position: absolute; left: 50%; top: 50%;
   width: calc(14px / var(--z)); height: calc(14px / var(--z));
   transform: translate(-50%, -50%);
-  background: #fff; border: calc(2px / var(--z)) solid var(--accent-re); border-radius: 50%;
+  background: var(--accent-re-sel); border: calc(2px / var(--z)) solid #000; border-radius: 50%;
   box-sizing: border-box;
 }
 .re-corner.nw { left: calc(-1 * var(--off)); top: calc(-1 * var(--off)); cursor: nwse-resize; }
@@ -75,7 +80,7 @@
   margin: calc(-14px / var(--z)) 0 0 calc(-14px / var(--z));
   width: calc(28px / var(--z)); height: calc(28px / var(--z));
   padding: 0; border: 0; border-radius: 50%;
-  background: #dc2626; color: #fff;
+  background: var(--danger, #c2410c); color: #fff;   /* the app's colour for deleting */
   font-size: calc(18px / var(--z)); line-height: calc(28px / var(--z));
   box-shadow: 0 1px 4px rgba(0, 0, 0, .4); cursor: pointer;
 }
@@ -85,21 +90,19 @@
   left: 50%; top: calc(100% + var(--off));
   margin: calc(-14px / var(--z)) 0 0 calc(-14px / var(--z));
   width: calc(28px / var(--z)); height: calc(28px / var(--z));
-  border-radius: 50%; background: var(--accent-re); color: #fff; text-align: center;
+  border-radius: 50%; background: var(--accent-re-sel); color: #000; text-align: center;
   font-size: calc(18px / var(--z)); line-height: calc(28px / var(--z));
   box-shadow: 0 1px 4px rgba(0, 0, 0, .4); cursor: move;
 }
 
-.re-tag {                         /* outside, above the top-left corner: the region stays uncovered */
-  position: absolute; left: 0; bottom: 100%;
-  max-width: calc(50% - 16px / var(--z));   /* stops short of the × in the middle */
-  margin-bottom: calc(2px / var(--z));       /* clear of the frame's outline */
+.re-tag {                         /* the number, outside the right edge at the top: the region stays uncovered */
+  position: absolute; left: 100%; top: 0;
+  margin-left: calc(5px / var(--z));         /* clear of the frame's line and halo */
   padding: calc(1px / var(--z)) calc(6px / var(--z));
-  background: rgba(0, 0, 0, .6); color: #fff; border-radius: calc(4px / var(--z)) calc(4px / var(--z)) 0 0;
+  background: var(--accent-re); color: #fff; border-radius: calc(4px / var(--z));
   font: 600 calc(11px / var(--z))/1.5 system-ui, sans-serif;
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-  pointer-events: none;
+  white-space: nowrap; pointer-events: none;
 }
-.re-box.sel .re-tag { background: var(--accent-re); }
+.re-box.sel .re-tag { background: var(--accent-re-sel); color: #000; }
 
 .re-dragging, .re-dragging * { cursor: grabbing !important; }

@@ -92,8 +92,13 @@ contents is a container). Bulk: `deleteItems` skips non-empty containers;
   × hides it for 4 hours, in memory only.
 - Colours: --accent-primary (#0f766e, the icon's teal) and --accent-secondary
   (#fbbf24, the icon's amber label) in css/app.css; use them, not new blues.
-  The rect editor takes --accent-primary too (falls back to the same teal).
-- `#/new` step 1: draw rectangles on the captured photo. Rectangles are
+  The rect editor takes both too (without them: black and blue): boxes are
+  a white line with a thin teal halo, the selected one amber with a dark halo;
+  the × takes --danger.
+- `#/new` step 1: draw rectangles on the captured photo, with one finger
+  (the corner trails it so the finger ends on the handle) or two (the handles
+  under them; no pinch-zoom on the editor). Each box shows its number outside
+  the top right corner. Rectangles are
   selected by tapping their edges (inside is click-through; dragging an edge
   does nothing), resized via corner handles that sit diagonally outside the
   corners (so the finger doesn't cover the area; dragging moves the corner by

@@ -2,25 +2,28 @@
 // No dependencies. Rectangles are kept in the image's own pixel coordinates.
 //
 // Interaction (mouse, pen and touch through Pointer Events):
-//   drag on the image          draw a new rectangle (corner to corner)
+//   drag on the image          draw a new rectangle; the corner trails the
+//                              finger, so the finger ends on its handle
+//   two fingers on the image   draw a new rectangle with its handles under them
 //   tap near an edge           select it (works for overlapping ones)
 //   drag a corner handle       resize (handles sit diagonally outside the
 //     (selected)               corners); dragging past the opposite corner flips
 //   × above the top edge       remove
 //   ✥ below the bottom edge    move
 //   tap on empty image area    deselect
-// Two-finger gestures are left to the browser (pinch-zoom); a gesture that
-// turns into a pinch is cancelled and undone.
+// Touch gestures on the editor are all ours (touch-action: none): no pinch-zoom
+// there. A cancelled gesture is undone.
 //
 // Usage:
 //   const ed = new RectEditor(stageElement);
 //   await ed.load(blob);
 //   ed.onChange = rects => …
-//   ed.setLabels(id, labels); ed.remove(id)
+//   ed.remove(id)
 //   const { blob, width, height } = await ed.crop(rect, { quality: 0.8, maxSize: 800 });
 
 const MIN_SIZE = 12;   // smallest rectangle, in screen px
 const DRAG_START = 5;  // movement (screen px) before a press becomes a drag
+const HANDLE_OFF = 32; // handles sit this far (screen px) diagonally outside the corners (CSS --off)
 
 let seq = 0;
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
@@ -33,7 +36,7 @@ export class RectEditor {
   #stage; #frame; #img; #layer; #url = null; #blob = null;
   #els = new Map();
   #drag = null;
-  #W = 0; #H = 0;
+  #W = 0; #H = 0; #z = 1;
 
   constructor(stage) {
     this.#stage = stage;
@@ -85,14 +88,6 @@ export class RectEditor {
     this.#render();
   }
 
-  setLabels(id, labels) {
-    const r = this.rects.find(r => r.id === id);
-    if (!r) return;
-    r.labels = labels;
-    this.#render();
-    this.onChange(this.rects);
-  }
-
   remove(id) {
     this.rects = this.rects.filter(r => r.id !== id);
     if (this.selectedId === id) this.select(null);
@@ -137,7 +132,8 @@ export class RectEditor {
 
   /** Call when the pinch-zoom level changes, so handles keep their on-screen size. */
   setZoom(scale) {
-    this.#stage.style.setProperty('--z', scale || 1);
+    this.#z = scale || 1;
+    this.#stage.style.setProperty('--z', this.#z);
   }
 
   // ---------- geometry ----------
@@ -161,7 +157,15 @@ export class RectEditor {
   // ---------- pointer handling ----------
 
   #down(e) {
-    if (this.#drag || !e.isPrimary || e.button > 0 || !this.#W) return;
+    const d = this.#drag;
+    if (d?.role === 'draw' && !d.second && e.pointerType === 'touch') { // second finger: two-finger drawing
+      this.#stage.setPointerCapture(e.pointerId);
+      d.second = e.pointerId;
+      d.pos = { [d.pointerId]: d.last ?? d.startFree, [e.pointerId]: this.#toImg(e, true) };
+      d.moved = true;
+      return this.#drawTwo(d);
+    }
+    if (d || !e.isPrimary || e.button > 0 || !this.#W) return;
     const handle = e.target.closest('[data-role]');
     const role = handle?.dataset.role || 'draw';
     if (role === 'close') return; // handled on click
@@ -181,23 +185,30 @@ export class RectEditor {
 
   #move(e) {
     const d = this.#drag;
+    if (d?.second) { // two fingers: either one moves
+      if (!(e.pointerId in d.pos)) return;
+      d.pos[e.pointerId] = this.#toImg(e, true);
+      return this.#drawTwo(d);
+    }
     if (!d || e.pointerId !== d.pointerId) return;
+    d.last = this.#toImg(e, true);
     if (d.role === 'edge') return; // edges only select; moving is done with the move handle
     if (!d.moved) {
       if (Math.hypot(e.clientX - d.cx, e.clientY - d.cy) < DRAG_START) return;
       d.moved = true;
       this.#stage.classList.add('re-dragging');
     }
-    const p = this.#toImg(e);
     const dx = this.#toImg(e, true).x - d.startFree.x, dy = this.#toImg(e, true).y - d.startFree.y;
 
     if (d.role === 'draw') {
-      if (!d.rect) {
-        d.rect = { id: `r${++seq}`, x: d.start.x, y: d.start.y, w: 0, h: 0, labels: [] };
-        this.rects.push(d.rect);
-        this.select(d.rect.id);
-      }
-      Object.assign(d.rect, RectEditor.#span(d.start, p));
+      // The moving corner trails the finger by up to the handle distance, growing
+      // smoothly to it (full after 3× that drag), so the finger ends on the handle.
+      const off = this.#handleOff();
+      const trail = v => v - Math.sign(v) * off * Math.min(1, Math.abs(v) / (3 * off));
+      this.#drawRect(d, d.start, {
+        x: clamp(d.start.x + trail(dx), 0, this.#W),
+        y: clamp(d.start.y + trail(dy), 0, this.#H),
+      });
     } else if (d.role === 'move') {
       const o = d.orig;
       d.rect.x = clamp(o.x + dx, 0, this.#W - o.w);
@@ -219,7 +230,7 @@ export class RectEditor {
 
   #up(e) {
     const d = this.#drag;
-    if (!d || e.pointerId !== d.pointerId) return;
+    if (!d || (e.pointerId !== d.pointerId && e.pointerId !== d.second)) return; // either finger ends two-finger drawing
     this.#end();
     if (!d.moved) {
       if (d.role === 'draw') this.select(null); // tap on empty area
@@ -236,12 +247,39 @@ export class RectEditor {
 
   #cancel(e) {
     const d = this.#drag;
-    if (!d || e.pointerId !== d.pointerId) return;
+    if (!d || (e.pointerId !== d.pointerId && e.pointerId !== d.second)) return;
     this.#end();
     // Usually the browser taking over for a pinch-zoom: undo this gesture.
     if (d.role === 'draw' && d.rect) return this.remove(d.rect.id);
     if (d.orig) Object.assign(d.rect, d.orig);
     this.#render();
+  }
+
+  /** Two fingers: they hold the handles, so the corners lie inside them (but never past each other). */
+  #drawTwo(d) {
+    const [a, b] = Object.values(d.pos), off = this.#handleOff();
+    const inset = (p, q) => {
+      const lo = Math.min(p, q), hi = Math.max(p, q), i = Math.min(off, (hi - lo) / 2);
+      return [lo + i, hi - i];
+    };
+    const [x1, x2] = inset(a.x, b.x), [y1, y2] = inset(a.y, b.y);
+    this.#drawRect(d, { x: clamp(x1, 0, this.#W), y: clamp(y1, 0, this.#H) },
+      { x: clamp(x2, 0, this.#W), y: clamp(y2, 0, this.#H) });
+    this.#render();
+  }
+
+  #drawRect(d, a, b) {
+    if (!d.rect) {
+      d.rect = { id: `r${++seq}`, x: a.x, y: a.y, w: 0, h: 0 };
+      this.rects.push(d.rect);
+      this.select(d.rect.id);
+    }
+    Object.assign(d.rect, RectEditor.#span(a, b));
+  }
+
+  /** The handle distance in image px. */
+  #handleOff() {
+    return HANDLE_OFF / this.#z * this.#k();
   }
 
   #end() {
@@ -267,8 +305,7 @@ export class RectEditor {
       s.width = `${(r.w / this.#W) * 100}%`;
       s.height = `${(r.h / this.#H) * 100}%`;
       el.classList.toggle('sel', r.id === this.selectedId);
-      el.querySelector('.re-tag').textContent =
-        r.labels.length ? `${i + 1} · ${r.labels.join(', ')}` : `${i + 1}`;
+      el.querySelector('.re-tag').textContent = i + 1;
     });
     for (const [id, el] of this.#els) {
       if (!live.has(id)) { el.remove(); this.#els.delete(id); }
